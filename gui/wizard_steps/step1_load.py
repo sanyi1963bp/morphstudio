@@ -133,20 +133,35 @@ class Step1Load(QWidget):
         layout.setContentsMargins(32, 24, 32, 24)
         layout.setSpacing(20)
 
-        # Leírás
-        desc = QLabel(
-            "Válaszd ki a morfálni kívánt képpárt.\n"
-            "A forrás kép az alap, a cél kép az eredmény – a program közöttük animál."
+        # ── Segítség panel ────────────────────────────────────
+        help_box = QFrame()
+        help_box.setStyleSheet(
+            f"QFrame {{ background-color: #0c1520; border-left: 3px solid {NEON_CYAN};"
+            f" border-radius: 4px; }}"
         )
-        desc.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 13px;")
-        desc.setAlignment(Qt.AlignCenter)
-        desc.setToolTip(
+        hb_lay = QHBoxLayout(help_box)
+        hb_lay.setContentsMargins(14, 10, 14, 10)
+        help_lbl = QLabel(
+            f"<b style='color:{NEON_CYAN}'>ℹ  Első lépés: képek betöltése</b><br>"
+            "<span style='color:#8899aa'>"
+            "A <b>forrás kép</b> az animáció kiindulópontja, a <b>cél kép</b> az animáció végpontja – "
+            "a MorphStudio a kettő között generál sima átmenetet. "
+            "Húzd a képeket a megfelelő mezőre, vagy kattints a  📂 Fájl kiválasztása  gombra. "
+            "A két kép lehetőleg hasonló képarányú legyen (pl. mindkettő álló vagy mindkettő fekvő). "
+            "Betöltés után: <b>⚓ Horgánypontok → ⚙ Igazítás → ● Morfépontok → 💾 Export.</b>"
+            "</span>"
+        )
+        help_lbl.setWordWrap(True)
+        help_lbl.setTextFormat(Qt.RichText)
+        help_lbl.setStyleSheet("background: transparent; font-size: 11px; border: none;")
+        help_lbl.setToolTip(
             "Forrás kép: az animáció kezdőképe\n"
             "Cél kép: az animáció végképe\n\n"
             "A program a kettő között sima átmenetet generál\n"
-            "a te nyilaid / görbéid alapján."
+            "a te pontjaid / görbéid alapján."
         )
-        layout.addWidget(desc)
+        hb_lay.addWidget(help_lbl)
+        layout.addWidget(help_box)
 
         # Két drop zone egymás mellett
         zones_layout = QHBoxLayout()

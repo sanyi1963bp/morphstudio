@@ -412,6 +412,73 @@ class PointPairManager(QObject):
          self._next_pair_id, self._next_group_id,
          self._manual_color_idx) = state
 
+    # ── Mentés / Betöltés ─────────────────────────────────────
+
+    def to_dict(self) -> dict:
+        """Teljes állapot szótárba – JSON mentéshez."""
+        return {
+            "version": 1,
+            "pairs": [
+                {
+                    "id":           p.id,
+                    "src":          list(p.src),
+                    "tgt":          list(p.tgt),
+                    "color":        p.color,
+                    "point_type":   p.point_type,
+                    "group_id":     p.group_id,
+                    "visible":      p.visible,
+                    "use_in_morph": p.use_in_morph,
+                }
+                for p in self._pairs
+            ],
+            "groups": [
+                {
+                    "id":         g.id,
+                    "group_type": g.group_type,
+                    "color":      g.color,
+                    "pair_ids":   list(g.pair_ids),
+                }
+                for g in self._groups.values()
+            ],
+            "next_pair_id":      self._next_pair_id,
+            "next_group_id":     self._next_group_id,
+            "manual_color_idx":  self._manual_color_idx,
+        }
+
+    def from_dict(self, data: dict):
+        """Állapot visszaállítása szótárból – JSON betöltéshez."""
+        self._pairs.clear()
+        self._groups.clear()
+
+        for pd in data.get("pairs", []):
+            p = PointPair(
+                id          = pd["id"],
+                src         = tuple(pd["src"]),
+                tgt         = tuple(pd["tgt"]),
+                color       = pd["color"],
+                point_type  = pd["point_type"],
+                group_id    = pd.get("group_id", -1),
+                visible     = pd.get("visible", True),
+                use_in_morph= pd.get("use_in_morph", True),
+            )
+            self._pairs.append(p)
+
+        for gd in data.get("groups", []):
+            g = DrawingGroup(
+                id          = gd["id"],
+                group_type  = gd["group_type"],
+                color       = gd["color"],
+                pair_ids    = list(gd["pair_ids"]),
+            )
+            self._groups[g.id] = g
+
+        self._next_pair_id     = data.get("next_pair_id",     len(self._pairs))
+        self._next_group_id    = data.get("next_group_id",    len(self._groups))
+        self._manual_color_idx = data.get("manual_color_idx", 0)
+        self._history.clear()
+        self._future.clear()
+        self.pairs_changed.emit()
+
     # ── Belső segédek ─────────────────────────────────────────
 
     def _append(self, p: PointPair):

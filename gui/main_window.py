@@ -26,6 +26,109 @@ from gui.point_pair_manager import PointPairManager
 
 class MainWindow(QMainWindow):
 
+    # ── Kontextuális segítség szövegek ──────────────────────────
+    _HELP_TEXTS: dict = {
+        'startup': {
+            'title': 'ℹ  Üdvözöl a MorphStudio!',
+            'color': '#00ccff',
+            'text': (
+                "Először töltsd be a forrás és a cél képet a Varázsló segítségével "
+                "(🧙 Varázsló gomb vagy Ctrl+W). "
+                "A forrás kép az animáció kiindulópontja, a cél kép az animáció vége – "
+                "a program ezek között generál sima átmenetet. "
+                "Ha már van mentett projekted (.morphstudio fájl), "
+                "a Fájl → Projekt megnyitása menüponton töltsd be.\n"
+                "▶ Következő lépés: kattints a  🧙 Varázsló  gombra!"
+            ),
+        },
+        'anchor': {
+            'title': '⚓  Horgánypont eszköz – képek igazítása',
+            'color': '#ffaa00',
+            'text': (
+                "Kattints a forrás képen egy jól felismerhető pontra (szemsarok, épületsarok, jel), "
+                "majd a cél képen ugyanarra a helyre. "
+                "Minimum 2 pár szükséges az igazításhoz; 3–4 pár ad legjobb eredményt. "
+                "Az igazítás forgatást, nagyítást és eltolást végez, de NEM torzít. "
+                "Ha elégedett vagy a horgánypontokkal, kattints az  ⚙ Igazítás alkalmazása  gombra!\n"
+                "▶ Következő lépés: rakj le min. 2 párt, majd  ⚙ Igazítás alkalmazása  gomb."
+            ),
+        },
+        'anchor_done': {
+            'title': '✔  Igazítás kész – most jönnek a morfépontok',
+            'color': '#00ff88',
+            'text': (
+                "Az igazítás sikeresen lefutott: a két kép most egymásra van illesztve. "
+                "A morpháláshoz további pontpárokat kell leraknod, amelyek megmutatják, "
+                "hogy a forrás kép melyik területe hová mozdul a cél képen. "
+                "Kevés pár esetén a ● Pont eszköz, kontúrokhoz a ╱ Vonal vagy 〜 Görbe ajánlott. "
+                "Ha gyorsan akarsz sok pontot, próbáld az 🤖 Auto egyeztetés funkciót!\n"
+                "▶ Válassz eszközt:  ● Pont  |  ╱ Vonal  |  〜 Görbe  |  🤖 Auto"
+            ),
+        },
+        'select': {
+            'title': '↖  Kijelölés és mozgatás eszköz',
+            'color': '#aaaaff',
+            'text': (
+                "Ezzel az eszközzel meglévő pontokat jelölhetsz ki, mozgathatsz és törölhetsz. "
+                "Bal klikk egy ponton: kijelöli azt és a párját a másik képen is. "
+                "Bal klikk + 200 ms tartás: a pont húzhatóvá válik (villogó keret jelzi). "
+                "Téglalap-kijelöléshez kattints üres területre és húzz. "
+                "A kijelölt pontokat a Delete gombbal törölheted; jobb klikk = egyenkénti törlés. "
+                "Jobb klikk + húzás: a képet pásztázhatod (ha be van nagyítva)."
+            ),
+        },
+        'point': {
+            'title': '●  Egyedi morfálási pont lerakása',
+            'color': '#00ccff',
+            'text': (
+                "Kattints a forrás vagy a cél képen – a megfelelő pár automatikusan megjelenik "
+                "a másik oldalon is. "
+                "Ha már 3 vagy több pár van, a TPS algoritmus intelligensen becsüli az ellenpont helyét. "
+                "Kevés pár esetén az ellenpont a kattintás arányos tükörpontja. "
+                "A pontok a morphálás vezérlői: minden pár megmutatja, melyik terület hová mozdul. "
+                "Mozgatáshoz váltj ↖ Kijelölés eszközre (200 ms tartás + húzás); jobb klikk = törlés. "
+                "Jobb klikk + húzás üres területen: képpásztázás nagyított nézetben."
+            ),
+        },
+        'line': {
+            'title': '╱  Töröttvonal (polyline) rajzolása',
+            'color': '#4488ff',
+            'text': (
+                "Kattints az első pontra, majd minden kattintással újabb szakaszpontot raksz le. "
+                "A két kattintás közötti vonal hosszától függően a program közbülső pontokat is lerak. "
+                "Dupla klikkel zárod le a vonalat – az összes pontból egységes csoport lesz. "
+                "A pontok mozgathatók: tartsd nyomva 200 ms-ig az egérgombot a ponton, "
+                "villog, majd húzhatóvá válik. "
+                "Ez az eszköz jól jön kontúrok, éles vonalak és körvonalak mentén. "
+                "Jobb klikk + húzás: képpásztázás nagyított nézetben."
+            ),
+        },
+        'curve': {
+            'title': '〜  Szabad görbe rajzolása',
+            'color': '#cc44ff',
+            'text': (
+                "Nyomva tartva az egérgombot rajzolod a görbét, felengedéskor automatikusan lezárul. "
+                "A program az ívhossz alapján oszt fel pontokra: hosszabb görbe → több pont. "
+                "Görbe szakaszán kattintva (200 ms tartás nélkül) további pontokat szúrhatsz be. "
+                "Minden görbeponthoz párpont keletkezik a másik képen TPS-becslés alapján. "
+                "Görbék jól jönnek hajlott vonalakhoz, arckörvonalhoz, organikus formákhoz. "
+                "Jobb klikk + húzás: képpásztázás nagyított nézetben."
+            ),
+        },
+        'auto_match': {
+            'title': '🤖  Auto-egyeztetés aktív',
+            'color': '#00ff88',
+            'text': (
+                "Az AI-alapú jellemzőkereső automatikusan megtalálja az egyező területeket. "
+                "Az eredmény pontpárként adódik hozzá a szerkesztőhöz (auto típus). "
+                "Ha az eredmény nem megfelelő, törölhető: Szerkesztés → Auto pontok törlése. "
+                "Utána manuálisan korrigálhatsz a ↖ Kijelölés eszközzel. "
+                "Kombinált módban több algoritmus fut egyszerre – ez a legjobb minőség. "
+                "▶ Válassz módszert a dialógusban, majd kattints az  ▶ Egyeztetés indítása  gombra."
+            ),
+        },
+    }
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("MorphStudio")
@@ -37,17 +140,34 @@ class MainWindow(QMainWindow):
         self.ppm = PointPairManager()
         self.ppm.pairs_changed.connect(self._on_pairs_changed)
 
-        # Képek útvonalai
-        self._src_path = ""
-        self._tgt_path = ""
+        # Képek és projekt útvonalai
+        self._src_path     = ""
+        self._tgt_path     = ""
+        self._project_path = ""
 
         # Aktív csoport nyomon követése (polyline / görbe)
         self._src_group_id = -1
         self._tgt_group_id = -1
 
+        # ── Horgánypont kétlépéses lerakás ──────────────────────
+        self._anchor_pending_pos:  tuple | None = None   # első kattintás pozíciója
+        self._anchor_pending_side: str   | None = None   # 'src' vagy 'tgt'
+
+        # ── Morph motor ──────────────────────────────────────────
+        from core.warp_engine import WarpEngine
+        self._warp = WarpEngine()
+        self._pending_t    = 0.5      # csúszka aktuális értéke
+        self._pairs_dirty  = False    # pontpárok változtak-e az utolsó RBF fit óta
+
+        # Egyetlen debounce timer: pontpár-változás (200ms) VAGY csúszka (60ms)
+        self._morph_timer = QTimer(self)
+        self._morph_timer.setSingleShot(True)
+        self._morph_timer.timeout.connect(self._do_warp_refresh)
+
         self._build_menubar()
         self._build_toolbar()
         self._build_central()
+        self._build_help_panel()
         self._build_timeline()
         self._build_statusbar()
 
@@ -104,8 +224,8 @@ class MainWindow(QMainWindow):
                   "Képek betöltése varázsló")
         self._act(m_tools, "Igazítás alkalmazása",        "Ctrl+A", self._apply_alignment_from_anchors,
                   "Horgánypontok alapján hasonlósági transzformáció kiszámítása")
-        self._act(m_tools, "Auto egyeztetés (LightGlue)", "Ctrl+L", self._auto_match,
-                  "DISK+LightGlue automatikus pontpárosítás futtatása")
+        self._act(m_tools, "Auto egyeztetés…", "Ctrl+L", self._auto_match,
+                  "Automatikus pontpárosítás (SIFT / ORB / LightGlue / LoFTR)")
 
         m_export = mb.addMenu("Ex&port")
         self._act(m_export, "GIF exportálás…",   "", self._export_gif,
@@ -370,6 +490,11 @@ class MainWindow(QMainWindow):
         canvas.image_loaded.connect(
             lambda w, h: self._on_image_loaded(w, h, panel_id)
         )
+        # Batch pont lerakás (vonal/görbe menü végeredménye)
+        _pid = panel_id
+        canvas.stroke_placed.connect(
+            lambda pts, mode, p=_pid: self._on_stroke_placed(pts, mode, p)
+        )
         # Valós idejű ellenpár előnézet
         _side = 'src' if panel_id == 'source' else 'tgt'
         canvas.drawing_preview.connect(
@@ -515,6 +640,70 @@ class MainWindow(QMainWindow):
         return l
 
     # ────────────────────────────────────────────────────────
+    # HELP PANEL  (alul, eszközváltáskor frissül)
+    # ────────────────────────────────────────────────────────
+
+    def _build_help_panel(self):
+        """Kontextuális súgópanel a főablak aljára, az idővonal felett."""
+        frame = QFrame()
+        frame.setFixedHeight(82)
+        frame.setStyleSheet(
+            "background-color: #0c1520;"
+            "border-top: 1px solid #1a2535;"
+        )
+        frame.setToolTip(
+            "Kontextuális súgó – az aktív eszköz leírása.\n"
+            "Eszközváltáskor automatikusan frissül."
+        )
+        outer = QHBoxLayout(frame)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        # Bal oldali accent csík (szín eszközönként változik)
+        self._help_accent = QFrame()
+        self._help_accent.setFixedWidth(4)
+        self._help_accent.setStyleSheet("background-color: #00ccff;")
+        outer.addWidget(self._help_accent)
+
+        # Szöveges rész
+        inner = QWidget()
+        inner.setStyleSheet("background: transparent;")
+        text_lay = QVBoxLayout(inner)
+        text_lay.setContentsMargins(14, 8, 16, 8)
+        text_lay.setSpacing(3)
+
+        self._help_title = QLabel()
+        self._help_title.setStyleSheet(
+            "color: #00ccff; font-size: 11px; font-weight: bold; background: transparent;"
+        )
+
+        self._help_body = QLabel()
+        self._help_body.setWordWrap(True)
+        self._help_body.setStyleSheet(
+            "color: #7a93aa; font-size: 11px; background: transparent;"
+        )
+        self._help_body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self._help_body.setAlignment(Qt.AlignTop)
+
+        text_lay.addWidget(self._help_title)
+        text_lay.addWidget(self._help_body, stretch=1)
+        outer.addWidget(inner, stretch=1)
+
+        self.centralWidget().layout().addWidget(frame)
+        self._update_help('startup')
+
+    def _update_help(self, key: str):
+        """A help-panel tartalmát frissíti a megadott kulcs alapján."""
+        entry = self._HELP_TEXTS.get(key, self._HELP_TEXTS['startup'])
+        color = entry['color']
+        self._help_accent.setStyleSheet(f"background-color: {color};")
+        self._help_title.setStyleSheet(
+            f"color: {color}; font-size: 11px; font-weight: bold; background: transparent;"
+        )
+        self._help_title.setText(entry['title'])
+        self._help_body.setText(entry['text'])
+
+    # ────────────────────────────────────────────────────────
     # ÁLLAPOTSÁV
     # ────────────────────────────────────────────────────────
 
@@ -548,10 +737,46 @@ class MainWindow(QMainWindow):
         pair_pos = self.ppm.suggest_counterpart(side, pos)
 
         if tool == 'anchor':
-            if side == 'src':
-                self.ppm.add_anchor(src=pos, tgt=pair_pos)
+            if self._anchor_pending_side is None:
+                # ── 1. kattintás: tárolja el, zárja be ezt az oldalt ──────────
+                self._anchor_pending_pos  = pos
+                self._anchor_pending_side = side
+                canvas = self.src_canvas if side == 'src' else self.tgt_canvas
+                canvas.set_pending_anchor(pos)    # narancssárgán jelöli
+                canvas.set_anchor_locked(True)    # ezen az oldalon blokkolja a lerakást
+                other = self.tgt_canvas if side == 'src' else self.src_canvas
+                other.set_anchor_locked(False)    # a másik oldalon engedélyezi
+                other_name = "CÉL" if side == 'src' else "FORRÁS"
+                n = sum(1 for p in self.ppm.pairs if p.is_anchor)
+                self.statusBar().showMessage(
+                    f"⚓  {n + 1}. pár – most kattints a {other_name} képre a párpontra"
+                )
+                return   # PPM még nem módosul
+            elif self._anchor_pending_side != side:
+                # ── 2. kattintás a MÁSIK oldalon: pár kész ───────────────────
+                pending_pos  = self._anchor_pending_pos
+                pending_side = self._anchor_pending_side
+                if pending_side == 'src':
+                    self.ppm.add_anchor(src=pending_pos, tgt=pos)
+                else:
+                    self.ppm.add_anchor(src=pos, tgt=pending_pos)
+                # Töröl pending markert a korábbi oldalról
+                prev_canvas = self.src_canvas if pending_side == 'src' else self.tgt_canvas
+                prev_canvas.set_pending_anchor(None)
+                # Állapot visszaáll: forrás aktív, cél zárolt → kész a következő párra
+                self._anchor_pending_pos  = None
+                self._anchor_pending_side = None
+                self.src_canvas.set_anchor_locked(False)
+                self.tgt_canvas.set_anchor_locked(True)
+                n = sum(1 for p in self.ppm.pairs if p.is_anchor)
+                self.statusBar().showMessage(
+                    f"⚓ {n} horgánypont pár lerakva – "
+                    "kattints a FORRÁS képre a következő párra  "
+                    "| ⚙ Igazítás alkalmazása ha kész"
+                )
             else:
-                self.ppm.add_anchor(src=pair_pos, tgt=pos)
+                # Azonos oldalra kattintott (zár ellenére nem fordulhat elő, de fallback)
+                return
 
         elif tool == 'point':
             if side == 'src':
@@ -610,13 +835,59 @@ class MainWindow(QMainWindow):
         self._update_status()
 
     def _on_curve_cancelled(self, group_id: int):
-        """Jobb klikk vagy Escape: egész görbe/vonal csoport törlése."""
+        """Escape: egész görbe/vonal csoport törlése (ha volt már emittálva)."""
         if group_id >= 0:
             self.ppm.delete_group(group_id)
-        # Preview törlése mindkét oldalon
         self.src_canvas.set_preview([])
         self.tgt_canvas.set_preview([])
         self._update_status()
+
+    def _on_stroke_placed(self, pts: list, mode: str, panel_id: str):
+        """
+        Vonal/görbe menü véglegesítésekor érkezik – batch pont hozzáadás.
+        mode: 'line'      → csúcspontok felosztás nélkül
+              'line_sub'  → szegmensek közbülső pontokkal
+              'curve'     → görbe pontok (már mintavételezett)
+              'curve_dense' → görbe sűrűbb mintavételezéssel
+        """
+        if not pts:
+            return
+        side = 'src' if panel_id == 'source' else 'tgt'
+
+        # Csoport típus meghatározása
+        pt_type = 'line' if mode.startswith('line') else 'curve'
+
+        # Csoport indítása a PPM-ben
+        gid = self.ppm.start_group(pt_type)
+        if pt_type == 'line':
+            self.src_canvas.set_line_group_id(gid)
+            self.tgt_canvas.set_line_group_id(gid)
+        else:
+            self.src_canvas.set_curve_group_id(gid)
+            self.tgt_canvas.set_curve_group_id(gid)
+
+        # Minden pont hozzáadása párjával együtt
+        for pos in pts:
+            counterpart = self.ppm.suggest_counterpart(side, pos)
+            if side == 'src':
+                self.ppm.add_to_group(gid, src=pos, tgt=counterpart)
+            else:
+                self.ppm.add_to_group(gid, src=counterpart, tgt=pos)
+
+        # Frissítések
+        self.src_canvas.set_preview([])
+        self.tgt_canvas.set_preview([])
+        self._update_status()
+        self._pairs_dirty = True
+        self._morph_timer.start(200)
+
+        n = len(pts)
+        type_label = "vonal" if pt_type == 'line' else "görbe"
+        subdiv_label = " (felosztva)" if mode.endswith('_sub') else ""
+        self.statusBar().showMessage(
+            f"✔ {n} {type_label}pont hozzáadva{subdiv_label}  |  "
+            f"Csoport #{gid}  |  Mozgatáshoz: ↖ Kijelölés eszköz"
+        )
 
     def _on_drawing_preview(self, pts: list, from_side: str):
         """
@@ -631,6 +902,9 @@ class MainWindow(QMainWindow):
 
         counterparts = [self.ppm.suggest_counterpart(from_side, pt) for pt in pts]
 
+        # Rajzoló canvas: narancssárga vonalat mutat a _paint_line_preview/_paint_curve_segment révén
+        # Másik canvas: narancssárga előrejelzett ellenpár-pontok a _paint_preview_overlay révén
+        # Mindkét oldal egyforma narancssárga → vizuálisan egységes
         if from_side == 'src':
             self.tgt_canvas.set_preview(counterparts)
             self.src_canvas.set_preview([])
@@ -640,6 +914,9 @@ class MainWindow(QMainWindow):
 
     def _on_pairs_changed(self):
         self._update_status()
+        # Pontpárok változtak → RBF újraillesztés + preview frissítés (200ms debounce)
+        self._pairs_dirty = True
+        self._morph_timer.start(200)
 
     def _on_cursor_moved(self, nx: float, ny: float):
         self.st_cur.setText(f"x: {nx:.3f}  y: {ny:.3f}")
@@ -677,19 +954,46 @@ class MainWindow(QMainWindow):
         self.st_tool.setText(f"Eszköz: {label}")
 
     def _set_tool_select(self):
+        self._clear_anchor_pending()
         self._set_tool('select', 'Kijelölés', self.btn_select)
+        self._update_help('select')
+
     def _set_tool_anchor(self):
+        self._clear_anchor_pending()
         self._set_tool('anchor', 'Horgánypont', self.btn_anchor)
+        self._update_help('anchor')
+        # Kétlépéses lerakás: forrás aktív, cél zárolt
+        self.src_canvas.set_anchor_locked(False)
+        self.tgt_canvas.set_anchor_locked(True)
         self.statusBar().showMessage(
-            "⚓ Horgánypont eszköz aktív – rakj le min. 2 párt, "
-            "majd kattints az '⚙ Igazítás alkalmazása' gombra"
+            "⚓ Horgánypont eszköz – kattints a FORRÁS képre az első horgánypontra"
         )
+
     def _set_tool_point(self):
+        self._clear_anchor_pending()
         self._set_tool('point', 'Pont', self.btn_point)
+        self._update_help('point')
+
     def _set_tool_line(self):
+        self._clear_anchor_pending()
         self._set_tool('line', 'Vonal', self.btn_line)
+        self._update_help('line')
+
     def _set_tool_curve(self):
+        self._clear_anchor_pending()
         self._set_tool('curve', 'Görbe', self.btn_curve)
+        self._update_help('curve')
+
+    def _clear_anchor_pending(self):
+        """Horgánypont kétlépéses lerakás állapotának törlése (eszközváltáskor)."""
+        self._anchor_pending_pos  = None
+        self._anchor_pending_side = None
+        if hasattr(self, 'src_canvas'):
+            self.src_canvas.set_anchor_locked(False)
+            self.src_canvas.set_pending_anchor(None)
+        if hasattr(self, 'tgt_canvas'):
+            self.tgt_canvas.set_anchor_locked(False)
+            self.tgt_canvas.set_pending_anchor(None)
 
     # ────────────────────────────────────────────────────────
     # VARÁZSLÓ
@@ -711,6 +1015,7 @@ class MainWindow(QMainWindow):
             f"✔ {n} automatikus pontpár hozzáadva  "
             f"(törléshez: Szerkesztés → Auto pontok törlése)"
         )
+        self._update_help('anchor_done')   # → "most jönnek a morfépontok" szöveg
         self._update_status()
 
     def _on_images_ready(self, src_path: str, tgt_path: str):
@@ -718,7 +1023,9 @@ class MainWindow(QMainWindow):
         self._tgt_path = tgt_path
         self.src_canvas.load_image(src_path)
         self.tgt_canvas.load_image(tgt_path)
-        # Automatikusan anchor eszközre vált
+        # Warp engine frissítése
+        self._warp_load_images()
+        # Automatikusan anchor eszközre vált + help frissítése
         self._set_tool_anchor()
         self.btn_anchor.setChecked(True)
         self.statusBar().showMessage(
@@ -754,9 +1061,53 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("⚠ Nincs betöltött kép!")
             return
 
+        # Esetleg van függőben lévő horgánypont – töröljük
+        self._clear_anchor_pending()
         self.statusBar().showMessage("⏳ Igazítás számítás folyamatban…")
         # Rövid késleltetés hogy az üzenet megjelenjen
         QTimer.singleShot(30, self._do_alignment)
+
+    @staticmethod
+    def _pre_resize_for_alignment(
+            src_img, tgt_img, margin: float = 1.10,
+            area_ratio_threshold: float = 2.0):
+        """
+        Ha az egyik kép >area_ratio_threshold-szor akkora területű mint a másik,
+        a nagyobbat átméretezi ≈ kisebb × margin méretűre (arányos, aspect-ratio megmarad).
+
+        Visszatér: (src_img, tgt_img, info_str | None)
+          info_str: pl. "Forrás: 3840×2160 → 880×495" ha volt átméretezés, egyébként None
+        """
+        import cv2
+        sh, sw = src_img.shape[:2]
+        th, tw = tgt_img.shape[:2]
+        src_area = sw * sh
+        tgt_area = tw * th
+
+        if src_area >= tgt_area:
+            ratio = src_area / max(tgt_area, 1)
+            if ratio <= area_ratio_threshold:
+                return src_img, tgt_img, None
+            # Forrás a nagyobb → azt méretezzük le
+            scale = min(tw * margin / sw, th * margin / sh)
+            new_sw = max(1, int(sw * scale))
+            new_sh = max(1, int(sh * scale))
+            src_r = cv2.resize(src_img, (new_sw, new_sh),
+                               interpolation=cv2.INTER_CUBIC)
+            info = f"Forrás {sw}×{sh} → {new_sw}×{new_sh}  (arány: {ratio:.1f}×)"
+            return src_r, tgt_img, info
+        else:
+            ratio = tgt_area / max(src_area, 1)
+            if ratio <= area_ratio_threshold:
+                return src_img, tgt_img, None
+            # Cél a nagyobb → azt méretezzük le
+            scale = min(sw * margin / tw, sh * margin / th)
+            new_tw = max(1, int(tw * scale))
+            new_th = max(1, int(th * scale))
+            tgt_r = cv2.resize(tgt_img, (new_tw, new_th),
+                               interpolation=cv2.INTER_CUBIC)
+            info = f"Cél {tw}×{th} → {new_tw}×{new_th}  (arány: {ratio:.1f}×)"
+            return src_img, tgt_r, info
 
     def _do_alignment(self):
         try:
@@ -769,12 +1120,21 @@ class MainWindow(QMainWindow):
             src_img = ImageProcessor.load(self._src_path)
             tgt_img = ImageProcessor.load(self._tgt_path)
 
+            # ── Előméretezés: nagyon eltérő méretű képeknél ──────
+            src_img, tgt_img, resize_info = self._pre_resize_for_alignment(
+                src_img, tgt_img, margin=1.10, area_ratio_threshold=2.0
+            )
+            if resize_info:
+                self.statusBar().showMessage(
+                    f"⏳ Előméretezés: {resize_info} → igazítás számítás…"
+                )
+
             sh, sw = src_img.shape[:2]
             th, tw = tgt_img.shape[:2]
 
             anchor_pairs = [p for p in self.ppm.pairs if p.is_anchor]
 
-            # Normalizált → pixel koordináták
+            # Normalizált → pixel koordináták (az esetlegesen átméretezett képre)
             src_px = [(p.src[0] * sw, p.src[1] * sh) for p in anchor_pairs]
             tgt_px = [(p.tgt[0] * tw, p.tgt[1] * th) for p in anchor_pairs]
 
@@ -837,16 +1197,23 @@ class MainWindow(QMainWindow):
             self._tgt_path = tgt_out
             self.src_canvas.load_image(src_out)
             self.tgt_canvas.load_image(tgt_out)
+            # Igazított képek → warp engine frissítése
+            self._warp_load_images()
 
             # ── Eredmény visszajelzés ─────────────────────────
             angle = info.get('angle_deg', 0.0)
             scale = info.get('scale', 1.0)
             n_pts = len(anchor_pairs)
+            pre_info = f"  |  Előméretezés: {resize_info}" if resize_info else ""
             self.statusBar().showMessage(
                 f"✔ Igazítás kész!  {n_pts} horgánypont alapján  |  "
                 f"Forgatás: {angle:.2f}°  |  Zoom: {scale:.3f}×  |  "
-                f"Végső méret: {cw_new}×{ch_new} px"
+                f"Végső méret: {cw_new}×{ch_new} px{pre_info}"
             )
+            # Help panel frissítése: igazítás kész, morfépontok következnek
+            self._update_help('anchor_done')
+            # Eszköz átváltás: pont eszközre
+            self._set_tool_point()
 
         except Exception as e:
             import traceback
@@ -860,7 +1227,9 @@ class MainWindow(QMainWindow):
     def _on_slider(self, val: int):
         t = val / 100.0
         self.t_label.setText(f"t = {t:.2f}")
-        # TODO: morph előnézet frissítése
+        self._pending_t = t
+        # Csúszka: gyors frissítés (60ms), párokat nem illesztjük újra
+        self._morph_timer.start(60)
 
     def _zoom_in(self):
         self.src_canvas.zoom(1.2)
@@ -881,7 +1250,64 @@ class MainWindow(QMainWindow):
     def _stop(self):    pass  # TODO
     def _rewind(self):  self.morph_slider.setValue(0)
 
-    def _refresh_preview(self):   pass  # TODO
+    def _refresh_preview(self):
+        """Kényszerített morph újraszámítás (F5)."""
+        self._pairs_dirty = True
+        self._morph_timer.start(0)
+
+    # ────────────────────────────────────────────────────────
+    # MORPH ELŐNÉZET – WARP ENGINE
+    # ────────────────────────────────────────────────────────
+
+    def _warp_load_images(self):
+        """Képek betöltése a WarpEngine-be (képek betöltésekor / igazítás után)."""
+        if not self._src_path or not self._tgt_path:
+            return
+        try:
+            from core.image_processor import ImageProcessor
+            src = ImageProcessor.load(self._src_path)
+            tgt = ImageProcessor.load(self._tgt_path)
+            # Azonos méret kell a cv2.remap-hez
+            src_r, tgt_r = ImageProcessor.resize_to_match(src, tgt, strategy='smaller')
+            self._warp.set_images(src_r, tgt_r)
+            self._pairs_dirty = True
+            self._morph_timer.start(300)
+        except Exception as e:
+            print(f"[Warp] Képek betöltése sikertelen: {e}")
+
+    def _do_warp_refresh(self):
+        """Debounced morph frissítés: RBF újraillesztés ha szükséges, majd preview."""
+        # 1. RBF újraillesztés ha a párok változtak
+        if self._pairs_dirty:
+            src_arr, tgt_arr = self.ppm.get_src_tgt_arrays()
+            if src_arr is not None and len(src_arr) >= 3:
+                ok = self._warp.set_point_pairs(src_arr, tgt_arr)
+                if not ok:
+                    self._show_dissolve_preview()
+                    return
+            else:
+                self._show_dissolve_preview()
+                return
+            self._pairs_dirty = False
+
+        # 2. Preview kép generálása
+        img = self._warp.morph_preview(self._pending_t)
+        if img is None:
+            return
+        from core.image_processor import ImageProcessor
+        px = ImageProcessor.numpy_to_pixmap(img)
+        self.prev_canvas.set_pixmap_direct(px)
+
+    def _show_dissolve_preview(self):
+        """Nincs elég pontpár → egyszerű cross-dissolve."""
+        if self._warp._src is None:
+            return
+        img = self._warp.morph_preview(self._pending_t)  # engine kezeli a fallbacket
+        if img is None:
+            return
+        from core.image_processor import ImageProcessor
+        px = ImageProcessor.numpy_to_pixmap(img)
+        self.prev_canvas.set_pixmap_direct(px)
 
     def _auto_match(self):
         """DISK+LightGlue / SIFT / ORB automatikus pontpárosítás indítása."""
@@ -903,12 +1329,176 @@ class MainWindow(QMainWindow):
         dlg = AutoMatchDialog(src_img, tgt_img, self)
         dlg.pairs_accepted.connect(self._on_auto_pairs_accepted)
         dlg.exec()
-    def _new_project(self):       pass  # TODO
-    def _open_project(self):      pass  # TODO
-    def _save_project(self):      pass  # TODO
-    def _save_project_as(self):   pass  # TODO
-    def _load_source(self):       pass  # TODO
-    def _load_target(self):       pass  # TODO
+    # ────────────────────────────────────────────────────────
+    # PROJEKT MENTÉS / BETÖLTÉS
+    # ────────────────────────────────────────────────────────
+
+    def _new_project(self):
+        """Új üres projekt – megerősítés után mindent töröl."""
+        if self.ppm.count > 0:
+            from PySide6.QtWidgets import QMessageBox
+            ret = QMessageBox.question(
+                self, "Új projekt",
+                "Az aktuális projekt elvész. Biztosan folytatod?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            if ret != QMessageBox.Yes:
+                return
+        self.ppm.clear_all()
+        self._src_path = ""
+        self._tgt_path = ""
+        self._project_path = ""
+        self.src_canvas._pixmap = None
+        self.tgt_canvas._pixmap = None
+        self.prev_canvas._pixmap = None
+        self.src_canvas.update()
+        self.tgt_canvas.update()
+        self.prev_canvas.update()
+        self.info_src.setText("Nincs kép")
+        self.info_tgt.setText("Nincs kép")
+        self.setWindowTitle("MorphStudio")
+        self.statusBar().showMessage("Új projekt – töltsd be a képeket a varázslóval.")
+
+    def _open_project(self):
+        """Projekt betöltése .morphstudio fájlból."""
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Projekt megnyitása", "",
+            "MorphStudio projekt (*.morphstudio);;Minden fájl (*)"
+        )
+        if not path:
+            return
+        self._load_project_file(path)
+
+    def _save_project(self):
+        """Projekt mentése – ha van már útvonal, oda; különben 'Mentés másként'."""
+        if not hasattr(self, '_project_path') or not self._project_path:
+            self._save_project_as()
+        else:
+            self._write_project_file(self._project_path)
+
+    def _save_project_as(self):
+        """Projekt mentése új fájlba."""
+        from PySide6.QtWidgets import QFileDialog
+        default = getattr(self, '_project_path', '') or "projekt.morphstudio"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Projekt mentése", default,
+            "MorphStudio projekt (*.morphstudio);;Minden fájl (*)"
+        )
+        if not path:
+            return
+        if not path.endswith(".morphstudio"):
+            path += ".morphstudio"
+        self._project_path = path
+        self._write_project_file(path)
+
+    def _write_project_file(self, path: str):
+        """JSON mentés a megadott útvonalra."""
+        import json, os
+        project_dir = os.path.dirname(os.path.abspath(path))
+
+        def _rel(img_path: str) -> str:
+            """Képútvonal relatívvá alakítása a projekt mappájához képest."""
+            if not img_path:
+                return ""
+            try:
+                return os.path.relpath(os.path.abspath(img_path), project_dir)
+            except ValueError:
+                return img_path  # más meghajtón: abszolút marad
+
+        data = {
+            "src_path": _rel(self._src_path),
+            "tgt_path": _rel(self._tgt_path),
+            **self.ppm.to_dict(),
+        }
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            self.setWindowTitle(f"MorphStudio – {os.path.basename(path)}")
+            self.statusBar().showMessage(
+                f"✔ Projekt mentve: {os.path.basename(path)}  "
+                f"({self.ppm.count} pontpár)"
+            )
+        except Exception as e:
+            self.statusBar().showMessage(f"✕ Mentési hiba: {e}")
+
+    def _load_project_file(self, path: str):
+        """JSON projekt betöltése."""
+        import json, os
+        project_dir = os.path.dirname(os.path.abspath(path))
+
+        def _abs(rel_path: str) -> str:
+            """Relatív képútvonal → abszolút."""
+            if not rel_path:
+                return ""
+            p = os.path.join(project_dir, rel_path)
+            return p if os.path.exists(p) else rel_path
+
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as e:
+            self.statusBar().showMessage(f"✕ Betöltési hiba: {e}")
+            return
+
+        # Pontpárok visszaállítása
+        self.ppm.from_dict(data)
+
+        # Képek újratöltése
+        src_path = _abs(data.get("src_path", ""))
+        tgt_path = _abs(data.get("tgt_path", ""))
+
+        if src_path and os.path.exists(src_path):
+            self._src_path = src_path
+            self.src_canvas.load_image(src_path)
+        else:
+            self.statusBar().showMessage(
+                f"⚠ Forrás kép nem található: {src_path}"
+            )
+
+        if tgt_path and os.path.exists(tgt_path):
+            self._tgt_path = tgt_path
+            self.tgt_canvas.load_image(tgt_path)
+        else:
+            self.statusBar().showMessage(
+                f"⚠ Cél kép nem található: {tgt_path}"
+            )
+
+        if src_path and tgt_path:
+            self._warp_load_images()
+
+        self._project_path = path
+        self.setWindowTitle(f"MorphStudio – {os.path.basename(path)}")
+        self.statusBar().showMessage(
+            f"✔ Projekt betöltve: {os.path.basename(path)}  "
+            f"({self.ppm.count} pontpár)"
+        )
+        self._update_status()
+
+    def _load_source(self):
+        """Csak a forrás képet cseréli le."""
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Forrás kép betöltése", "",
+            "Képek (*.jpg *.jpeg *.png *.bmp *.tiff *.webp);;Minden fájl (*)"
+        )
+        if path:
+            self._src_path = path
+            self.src_canvas.load_image(path)
+            self._warp_load_images()
+
+    def _load_target(self):
+        """Csak a cél képet cseréli le."""
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Cél kép betöltése", "",
+            "Képek (*.jpg *.jpeg *.png *.bmp *.tiff *.webp);;Minden fájl (*)"
+        )
+        if path:
+            self._tgt_path = path
+            self.tgt_canvas.load_image(path)
+            self._warp_load_images()
+
     def _export_gif(self):        pass  # TODO
     def _export_mp4(self):        pass  # TODO
     def _export_frames(self):     pass  # TODO

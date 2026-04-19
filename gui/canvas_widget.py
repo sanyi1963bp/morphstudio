@@ -1,17 +1,22 @@
 """
-MorphStudio - CanvasWidget (v3)
+MorphStudio - CanvasWidget (v4)
 Interaktív képszerkesztő felület pontpár-alapú megközelítéssel.
 
 Eszközök és interakció:
   anchor  – horgánypont (piros ⊕): klikk = lerak, meglévőn klikk = azonnali drag
   point   – pont: klikk = lerak, meglévőn 200ms hold → drag
-  line    – töröttvonal: klikk = pont, dupla klikk / Enter = lezár
-  curve   – görbe:
-              1. klikk = kezdőpont (CURVE_ACTIVE)
-              2. press+húzás = szegmens rajzolás; elengedés = szegmens rögzül
-              3. gyors klikk (alig mozdult) = waypoint
-              4. dupla klikk / Enter = görbe lezárása
-              5. jobb klikk = görbe törlése
+  line    – töröttvonal (ÚJ logika):
+              1. klikk = csúcspont lerakás (LOKÁLIS, nem kerül PPM-be)
+              2. egér mozgás = szaggatott gumivonal az utolsó csúcsig
+              3. jobb klikk = helyi menü:
+                   • Utolsó pont törlése
+                   • Vonal kész  (csúcspontok mozgathatók, nincs felosztás)
+                   • Teljesen kész  (szegmensek pontokra osztva + párosítva)
+  curve   – görbe (ÚJ logika):
+              1. klikk = görbe indítása (CURVE_ACTIVE)
+              2. press+húzás = szegmens rajzolás; elengedés = szegmens rögzül lokálisan
+              3. jobb klikk = helyi menü (mint a vonalon)
+              4. Escape = rajzolás törlése (PPM nem változik)
   select  – kijelölés: klikk/rubber band; 200ms hold → drag
 
 Valós idejű ellenpár előnézet:
@@ -23,7 +28,7 @@ Valós idejű ellenpár előnézet:
 from __future__ import annotations
 import math
 
-from PySide6.QtWidgets import QWidget, QSizePolicy
+from PySide6.QtWidgets import QWidget, QSizePolicy, QMenu
 from PySide6.QtCore import (Qt, QPointF, QRectF, QTimer, Signal)
 from PySide6.QtGui import (
     QPainter, QPen, QBrush, QColor, QPixmap,
@@ -45,8 +50,18 @@ BLINK_MS      = 380    # ms – villogás periódus
 HIT_PX        = 12     # px – kattintás érzékenység
 RB_THRESHOLD  = 5      # px – rubber band indítási küszöb
 DRAG_THRESH   = 5      # px – görbe: ennyi mozgás felett "drag", alatta "waypoint"
-LINE_WIDTH    = 1.5    # px – összekötő vonal vastagsága
-PREVIEW_DASH  = [6, 4] # szaggatott vonal a következő pontig
+LINE_WIDTH    = 1.5    # px – összekötő vonal vastagsága (lerakott pontok)
+PREVIEW_DASH  = [8, 5] # szaggatott vonal a következő pontig
+
+# ── Rajzolás közbeni (preview) szín és vastagság ─────────────
+# Mindkét canvas egyforma narancssárga – a rajzoló és az ellenpár-előnézet is
+DRAW_LINE_COLOR  = "#ffaa33"   # narancssárga – vonal eszköz (rajzoló canvas)
+DRAW_LINE_GLOW   = "#994400"   # glow réteg alja
+DRAW_CURVE_COLOR = "#ffaa33"   # narancssárga – görbe eszköz (rajzoló canvas)
+DRAW_CURVE_GLOW  = "#994400"   # glow réteg alja
+DRAW_PEN_W       = 2.8         # px – preview vonal vastagsága
+DRAW_GLOW_W      = 8.0         # px – glow réteg vastagsága (félátlátszó)
+DRAW_RUBBER_W    = 2.0         # px – gumivonal az egérig
 
 
 # ── Állapotok ───────────────────────────────────────────────
@@ -69,7 +84,8 @@ class CanvasWidget(QWidget):
     # ── Szignálok ───────────────────────────────────────────
     point_placed    = Signal(float, float, str, int)  # nx, ny, tool, group_id
     pair_deleted    = Signal(int)                      # pair_id
-    curve_cancelled = Signal(int)                      # group_id (jobb klikk törlésnél)
+    curve_cancelled = Signal(int)                      # group_id (Escape törlésnél)
+    stroke_placed   = Signal(list, str)                # [(nx,ny),...], mode ('line'|'line_sub'|'curve')
     cursor_moved    = Signal(float, float)             # norm x, y
     image_loaded    = Signal(int, int)                 # w, h
     drawing_preview = Signal(list)   # [(nx,ny),...] jelenlegi rajzolás pontjai
@@ -116,21 +132,26 @@ class CanvasWidget(QWidget):
         self._rpan_start:   QPointF | None = None  # press pozíció
         self._rpan_active:  bool = False            # valódi húzás indult-e
 
-        # ── Vonal (polyline) ─────────────────────────────────
+        # ── Vonal (polyline) – LOKÁLIS puffer ───────────────────
         self._line_group_id    = -1
-        self._line_pts_norm:   list[tuple] = []   # összes eddig lerakott pont
+        self._line_vertices:   list[tuple] = []   # klikkel lerakott csúcspontok (lokális)
         self._line_last_norm:  tuple | None = None
         self._line_mouse_norm: tuple | None = None
 
-        # ── Görbe ────────────────────────────────────────────
-        self._curve_group_id   = -1
+        # ── Görbe – LOKÁLIS puffer ────────────────────────────
+        self._curve_group_id   = -1               # csak visszafelé-compat. (nem használt)
         self._curve_committed: list[tuple] = []   # rögzített pontok (minden szegmens)
+        self._curve_segments:  list[list] = []    # szegmensenként külön (utolsó törléshez)
         self._curve_seg_w:     list[QPointF] = [] # jelenlegi drag szegmens (widget)
         self._curve_seg_n:     list[tuple] = []   # jelenlegi drag szegmens (norm)
         self._curve_preview_counter = 0            # throttle
 
         # ── Ellenpár előnézet (főablak állítja) ──────────────
         self._preview_norm: list[tuple] = []
+
+        # ── Horgánypont – kétlépéses lerakás ─────────────────
+        self._anchor_locked:       bool        = False  # ha True: kattintás tiltva
+        self._pending_anchor_norm: tuple | None = None  # lerakott, de még nem párba vitt pont
 
         # Widget beállítások
         self.setMouseTracking(True)
@@ -159,6 +180,8 @@ class CanvasWidget(QWidget):
     def set_tool(self, tool: str):
         self._cancel_current_drawing()
         self._tool = tool
+        self._anchor_locked       = False
+        self._pending_anchor_norm = None
         cursors = {
             'anchor': Qt.CrossCursor,
             'point':  Qt.CrossCursor,
@@ -170,6 +193,16 @@ class CanvasWidget(QWidget):
 
     def setReadOnly(self, ro: bool):
         self._ro = ro
+
+    def set_pixmap_direct(self, pixmap):
+        """QPixmap közvetlen beállítása fájl I/O nélkül – morph preview frissítéshez."""
+        if pixmap is None or pixmap.isNull():
+            return
+        first_load = self._pixmap is None
+        self._pixmap = pixmap
+        if first_load:
+            self.zoom_fit()
+        self.update()
 
     def set_preview(self, pts: list):
         """Ellenpár előnézeti pontok beállítása – a főablak hívja."""
@@ -199,6 +232,22 @@ class CanvasWidget(QWidget):
 
     def set_curve_group_id(self, gid: int):
         self._curve_group_id = gid
+
+    def set_anchor_locked(self, locked: bool):
+        """
+        Kétlépéses horgánypont-lerakás: ha locked=True, ezen a canvas-on
+        nem lehet új horgánypontot lerakni (zárolt oldal vizuális jelzéssel).
+        """
+        self._anchor_locked = locked
+        self.update()
+
+    def set_pending_anchor(self, norm_pos: tuple | None):
+        """
+        A kattintott, de párba még nem helyezett horgánypont jelölőjét
+        állítja be ezen a canvas-on (None = törlés).
+        """
+        self._pending_anchor_norm = norm_pos
+        self.update()
 
     # ────────────────────────────────────────────────────────
     # KOORDINÁTA KONVERZIÓK
@@ -250,6 +299,17 @@ class CanvasWidget(QWidget):
             self._paint_preview_overlay(p)   # ellenpár előnézet (szaggatott)
             self._paint_groups(p)
             self._paint_points(p)
+            self._paint_pending_anchor(p)    # kétlépéses: várakozó pont
+
+        # Horgánypont-eszköz: zárolt oldal jelzése
+        if self._anchor_locked and self._tool == 'anchor':
+            overlay = QColor("#000000")
+            overlay.setAlpha(80)
+            p.fillRect(self.rect(), overlay)
+            p.setPen(QColor("#ff6600"))
+            p.setFont(QFont("Segoe UI", 11, QFont.Bold))
+            p.drawText(self.rect(), Qt.AlignCenter,
+                       "⏳  Várakozás…\nA másik képre kattints")
             self._paint_line_preview(p)
             self._paint_curve_segment(p)
             self._paint_rubber_band(p)
@@ -264,17 +324,28 @@ class CanvasWidget(QWidget):
         if not pts:
             return
         wpts = [self._n2w(*pt) for pt in pts]
-        # Szaggatott vonal
-        pen = QPen(QColor("#888888"), 1.2, Qt.DashLine)
-        pen.setDashPattern([5, 4])
+
+        # Glow réteg
+        glow_c = QColor("#ff8800")
+        glow_c.setAlpha(45)
+        pen_glow = QPen(glow_c, 6.0, Qt.DashLine)
+        pen_glow.setDashPattern([6, 5])
+        p.setPen(pen_glow)
+        for i in range(1, len(wpts)):
+            p.drawLine(wpts[i - 1], wpts[i])
+
+        # Szaggatott fővonal (narancssárga – kontrasztban a kék/lila rajzolással)
+        pen = QPen(QColor("#ffaa33"), 1.6, Qt.DashLine)
+        pen.setDashPattern([6, 5])
         p.setPen(pen)
         for i in range(1, len(wpts)):
             p.drawLine(wpts[i - 1], wpts[i])
+
         # Kis előnézeti körök
-        p.setPen(QPen(QColor("#666666"), 1))
-        p.setBrush(QBrush(QColor("#2a2a2a")))
+        p.setPen(QPen(QColor("#ffaa33"), 1.2))
+        p.setBrush(QBrush(QColor("#332200")))
         for wp in wpts:
-            p.drawEllipse(wp, 3.5, 3.5)
+            p.drawEllipse(wp, 4.0, 4.0)
 
     def _paint_groups(self, p: QPainter):
         """Összekötő vonalak csoportokon belül."""
@@ -360,35 +431,108 @@ class CanvasWidget(QWidget):
         p.drawText(QPointF(lx, ly), text)
 
     def _paint_line_preview(self, p: QPainter):
-        """Polyline: szaggatott vonal az utolsó ponttól az egérig."""
-        if self._state != St.LINE_DRAWING or self._line_last_norm is None:
+        """Polyline: lerakott csúcsok + összekötő vonalak + szaggatott gumivonal az egérig."""
+        if self._state != St.LINE_DRAWING:
             return
-        if self._line_mouse_norm is None:
+        verts = self._line_vertices
+        if not verts:
             return
-        start = self._n2w(*self._line_last_norm)
-        end   = self._n2w(*self._line_mouse_norm)
-        pen = QPen(QColor(LINE_COLOR), 1.5, Qt.DashLine)
-        pen.setDashPattern(PREVIEW_DASH)
-        p.setPen(pen)
-        p.drawLine(start, end)
-        p.setPen(QPen(QColor(LINE_COLOR), 1))
-        p.setBrush(QBrush(QColor(LINE_PT_COLOR)))
-        p.drawEllipse(end, POINT_RADIUS - 1, POINT_RADIUS - 1)
+
+        wpts = [self._n2w(*v) for v in verts]
+
+        # ── Összekötő vonalak: glow + élénk fővonal ──────────
+        if len(wpts) >= 2:
+            # 1. Glow réteg (szélesebb, félátlátszó)
+            glow_c = QColor(DRAW_LINE_GLOW)
+            glow_c.setAlpha(80)
+            pen_glow = QPen(glow_c, DRAW_GLOW_W)
+            pen_glow.setCapStyle(Qt.RoundCap)
+            p.setPen(pen_glow)
+            for i in range(1, len(wpts)):
+                p.drawLine(wpts[i - 1], wpts[i])
+            # 2. Fővonal
+            pen = QPen(QColor(DRAW_LINE_COLOR), DRAW_PEN_W)
+            pen.setCapStyle(Qt.RoundCap)
+            p.setPen(pen)
+            for i in range(1, len(wpts)):
+                p.drawLine(wpts[i - 1], wpts[i])
+
+        # ── Csúcspontok ───────────────────────────────────────
+        for i, wp in enumerate(wpts):
+            r = POINT_RADIUS + 1
+            # Glow
+            glow_c = QColor(DRAW_LINE_COLOR)
+            glow_c.setAlpha(60)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(glow_c))
+            p.drawEllipse(wp, r + 4, r + 4)
+            # Pont
+            p.setPen(QPen(QColor(DRAW_LINE_COLOR), 1.5))
+            p.setBrush(QBrush(QColor("#ffffff") if i == len(wpts) - 1 else QColor(LINE_PT_COLOR)))
+            p.drawEllipse(wp, r, r)
+
+        # ── Gumivonal az utolsó csúcstól az egérig ───────────
+        if self._line_last_norm is not None and self._line_mouse_norm is not None:
+            start = self._n2w(*self._line_last_norm)
+            end   = self._n2w(*self._line_mouse_norm)
+            # Glow
+            glow_c = QColor(DRAW_LINE_GLOW)
+            glow_c.setAlpha(60)
+            pen_glow = QPen(glow_c, DRAW_GLOW_W * 0.7, Qt.DashLine)
+            pen_glow.setDashPattern(PREVIEW_DASH)
+            p.setPen(pen_glow)
+            p.drawLine(start, end)
+            # Szaggatott fővonal
+            pen = QPen(QColor(DRAW_LINE_COLOR), DRAW_RUBBER_W, Qt.DashLine)
+            pen.setDashPattern(PREVIEW_DASH)
+            p.setPen(pen)
+            p.drawLine(start, end)
+            # Előnézeti kör az egérnél (célkereszt)
+            p.setPen(QPen(QColor(DRAW_LINE_COLOR), 1.5))
+            p.setBrush(QBrush(QColor("#ffffff")))
+            p.drawEllipse(end, POINT_RADIUS, POINT_RADIUS)
 
     def _paint_curve_segment(self, p: QPainter):
         """Görbe: a jelenlegi drag szegmens + commit-olt pontok vonala."""
-        # Committed pontok összekapcsolva (CURVE_ACTIVE vagy CURVE állapotban)
         if self._state not in (St.CURVE_ACTIVE, St.CURVE):
             return
         all_pts = list(self._curve_committed) + self._curve_seg_n
         if len(all_pts) < 2:
             return
         wpts = [self._n2w(*pt) for pt in all_pts]
-        pen = QPen(QColor(CURVE_COLOR), 1.5)
+
+        # ── Glow réteg ────────────────────────────────────────
+        glow_c = QColor(DRAW_CURVE_GLOW)
+        glow_c.setAlpha(90)
+        pen_glow = QPen(glow_c, DRAW_GLOW_W)
+        pen_glow.setCapStyle(Qt.RoundCap)
+        p.setPen(pen_glow)
+        for i in range(1, len(wpts)):
+            p.drawLine(wpts[i - 1], wpts[i])
+
+        # ── Fővonal ───────────────────────────────────────────
+        pen = QPen(QColor(DRAW_CURVE_COLOR), DRAW_PEN_W)
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
         for i in range(1, len(wpts)):
             p.drawLine(wpts[i - 1], wpts[i])
+
+        # ── Görbe kezdőpontja + jelenlegi kurzornál jelölő ────
+        if all_pts:
+            wp0 = self._n2w(*all_pts[0])
+            glow_c2 = QColor(DRAW_CURVE_COLOR)
+            glow_c2.setAlpha(60)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(glow_c2))
+            p.drawEllipse(wp0, POINT_RADIUS + 4, POINT_RADIUS + 4)
+            p.setPen(QPen(QColor(DRAW_CURVE_COLOR), 1.5))
+            p.setBrush(QBrush(QColor(LINE_PT_COLOR)))
+            p.drawEllipse(wp0, POINT_RADIUS + 1, POINT_RADIUS + 1)
+        if len(all_pts) > 1:
+            wpe = self._n2w(*all_pts[-1])
+            p.setPen(QPen(QColor(DRAW_CURVE_COLOR), 1.5))
+            p.setBrush(QBrush(QColor("#ffffff")))
+            p.drawEllipse(wpe, POINT_RADIUS, POINT_RADIUS)
 
     def _paint_rubber_band(self, p: QPainter):
         if self._state != St.RUBBER_BAND:
@@ -399,6 +543,32 @@ class CanvasWidget(QWidget):
         p.setBrush(QBrush(fill))
         p.setPen(QPen(QColor(NEON_CYAN), 1, Qt.DashLine))
         p.drawRect(rect)
+
+    def _paint_pending_anchor(self, p: QPainter):
+        """
+        Kétlépéses horgánypont-lerakás: az első kattintás utáni várakozó pont.
+        Narancssárgán villogó ⊕ jelölő, a tényleges lerakás előtt.
+        """
+        if self._pending_anchor_norm is None:
+            return
+        wp = self._n2w(*self._pending_anchor_norm)
+        r = ANCHOR_RADIUS + 2
+        # Háttér kör
+        bg = QColor("#331100")
+        bg.setAlpha(200)
+        p.setBrush(QBrush(bg))
+        p.setPen(QPen(QColor("#ff8800"), 2.5))
+        p.drawEllipse(wp, r, r)
+        # Keresztvonal (⊕)
+        arm = r - 3
+        p.drawLine(QPointF(wp.x() - arm, wp.y()), QPointF(wp.x() + arm, wp.y()))
+        p.drawLine(QPointF(wp.x(), wp.y() - arm), QPointF(wp.x(), wp.y() + arm))
+        # Szaggatott külső jelölő (figyelem-kör)
+        pen = QPen(QColor("#ff8800"), 1.2, Qt.DashLine)
+        pen.setDashPattern([4, 3])
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawEllipse(wp, r + 7, r + 7)
 
     def _paint_preview_hint(self, p: QPainter):
         if self._pixmap is None:
@@ -439,9 +609,11 @@ class CanvasWidget(QWidget):
             self._handle_select_press(pos, nx, ny)
 
         elif self._tool == 'anchor':
+            if self._anchor_locked:
+                return  # Ez az oldal éppen zárolt – a másik vár kattintásra
             pid = self.ppm.hit_test(self._side, nx, ny, self._hit_r_norm())
             if pid is not None:
-                # Azonnali drag
+                # Azonnali drag meglévő ponton
                 self.ppm.select_only(pid)
                 self._hold_pair_id = pid
                 self._state = St.DRAGGING
@@ -480,13 +652,12 @@ class CanvasWidget(QWidget):
                     self._state = St.HOLD
                     self._hold_timer.start(HOLD_MS)
                     return
-                # Első pont: görbe indítása
+                # Első pont: görbe indítása (LOKÁLIS, nem emittálunk PPM-be)
                 self._state = St.CURVE_ACTIVE
-                self._curve_group_id = -1
                 self._curve_committed = [(nx, ny)]
+                self._curve_segments  = []          # szegmensek listája
                 self._curve_seg_w = []
                 self._curve_seg_n = []
-                self.point_placed.emit(nx, ny, 'curve_start', -1)
                 self.drawing_preview.emit(list(self._curve_committed))
                 self.update()
             elif self._state == St.CURVE_ACTIVE:
@@ -546,7 +717,7 @@ class CanvasWidget(QWidget):
         elif self._state == St.LINE_DRAWING:
             self._line_mouse_norm = norm
             # Előnézet: összes pont + egér pozíció
-            preview = list(self._line_pts_norm) + [norm]
+            preview = list(self._line_vertices) + [norm]
             self.drawing_preview.emit(preview)
             self.update()
 
@@ -622,30 +793,44 @@ class CanvasWidget(QWidget):
             # Szegmens befejezése: drag volt vagy csak waypoint?
             moved = (pos - self._press_pos).manhattanLength()
             raw_n = self._curve_seg_n
+            new_seg: list[tuple] = []
 
             if moved < DRAG_THRESH or len(raw_n) < 3:
-                # Waypoint klikk – de csak ha a press pozíció képen belül volt
+                # Waypoint klikk – bounds ellenőrzés
                 px, py = self._press_pos.x(), self._press_pos.y()
+                in_bounds = True
                 if self._pixmap is not None:
                     raw_ix = (px - self._offset.x()) / (self._pixmap.width()  * self._zoom)
                     raw_iy = (py - self._offset.y()) / (self._pixmap.height() * self._zoom)
-                    if 0.0 <= raw_ix <= 1.0 and 0.0 <= raw_iy <= 1.0:
-                        nx, ny = self._w2n(self._press_pos)
-                        self._add_curve_point(nx, ny)
-                else:
-                    nx, ny = self._w2n(self._press_pos)
-                    self._add_curve_point(nx, ny)
+                    in_bounds = 0.0 <= raw_ix <= 1.0 and 0.0 <= raw_iy <= 1.0
+                if in_bounds:
+                    click_pt = self._w2n(self._press_pos)
+                    if self._curve_committed:
+                        prev = self._curve_committed[-1]
+                        arc  = math.hypot(click_pt[0] - prev[0],
+                                          click_pt[1] - prev[1])
+                        n_sub = self.ppm.arc_length_to_sample_count(arc)
+                        for i in range(1, n_sub):
+                            t  = i / (n_sub - 1)
+                            ix = prev[0] + t * (click_pt[0] - prev[0])
+                            iy = prev[1] + t * (click_pt[1] - prev[1])
+                            new_seg.append((ix, iy))
+                    else:
+                        new_seg.append(click_pt)
             else:
-                # Freehand szegmens mintavételezése
+                # Freehand szegmens mintavételezése – LOKÁLISAN rögzítjük
                 arc = sum(
                     math.hypot(raw_n[i][0] - raw_n[i-1][0],
                                raw_n[i][1] - raw_n[i-1][1])
                     for i in range(1, len(raw_n))
                 )
                 n_pts = self.ppm.arc_length_to_sample_count(arc)
-                sampled = self.ppm.resample_curve(raw_n, n_pts)
-                for pt in sampled:
-                    self._add_curve_point(*pt)
+                new_seg = self.ppm.resample_curve(raw_n, n_pts)
+
+            # Lokálisan tároljuk (nem emittálunk PPM-be!)
+            if new_seg:
+                self._curve_segments.append(new_seg)
+                self._curve_committed.extend(new_seg)
 
             self._curve_seg_w = []
             self._curve_seg_n = []
@@ -655,16 +840,9 @@ class CanvasWidget(QWidget):
             self.update()
 
     def mouseDoubleClickEvent(self, ev: QMouseEvent):
-        if self._ro:
-            return
-        if ev.button() != Qt.LeftButton:
-            return
-
-        if self._tool == 'line' and self._state == St.LINE_DRAWING:
-            self._finish_line()
-        elif self._tool == 'curve' and self._state in (St.CURVE_ACTIVE, St.CURVE):
-            # Dupla klikk: az 1. klikk már rögzített egy pontot, lezárjuk
-            self._finish_curve()
+        # Dupla klikk már nem zárja le a vonalat / görbét.
+        # A lezárás a jobb klikk menüből történik.
+        pass
 
     def wheelEvent(self, ev: QWheelEvent):
         factor = 1.12 if ev.angleDelta().y() > 0 else 1 / 1.12
@@ -685,19 +863,15 @@ class CanvasWidget(QWidget):
                 self.pair_deleted.emit(pid)
 
         elif ev.key() in (Qt.Key_Return, Qt.Key_Enter):
+            # Enter: gyors "Teljesen kész" a vonal/görbe eszköznél
             if self._state == St.LINE_DRAWING:
-                self._finish_line()
+                self._finish_line_subdivided()
             elif self._state in (St.CURVE_ACTIVE, St.CURVE):
-                self._finish_curve()
+                self._finish_curve_emit()
 
         elif ev.key() == Qt.Key_Escape:
-            if self._tool == 'curve' and self._state in (St.CURVE_ACTIVE, St.CURVE):
-                gid = self._curve_group_id
-                self._cancel_current_drawing()
-                if gid >= 0:
-                    self.curve_cancelled.emit(gid)
-            else:
-                self._cancel_current_drawing()
+            # Escape: rajzolás megszakítása (lokális puffer törlése, PPM nem változik)
+            self._cancel_current_drawing()
 
     def resizeEvent(self, ev):
         super().resizeEvent(ev)
@@ -709,18 +883,64 @@ class CanvasWidget(QWidget):
     # ────────────────────────────────────────────────────────
 
     def _handle_right_click(self, pos: QPointF, nx: float, ny: float):
+        # ── Rajzolás közben: vonal / görbe szerkesztő menü ──────
+        if self._tool == 'line' and self._state == St.LINE_DRAWING:
+            self._show_drawing_menu(pos, 'line')
+            return
         if self._tool == 'curve' and self._state in (St.CURVE_ACTIVE, St.CURVE):
-            # Görbe törlése
-            gid = self._curve_group_id
-            self._cancel_current_drawing()
-            if gid >= 0:
-                self.curve_cancelled.emit(gid)
+            self._show_drawing_menu(pos, 'curve')
             return
 
-        # Normál: pont törlése
+        # ── Lerakott ponton: mini kontextus-menü (nem azonnali törlés) ──
         pid = self.ppm.hit_test(self._side, nx, ny, self._hit_r_norm())
         if pid is not None:
-            self.pair_deleted.emit(pid)
+            self._show_point_menu(pos, pid)
+
+    def _show_point_menu(self, pos: QPointF, pair_id: int):
+        """Mini kontextus-menü lerakott pontokon (jobb klikk)."""
+        pair = next((p for p in self.ppm.pairs if p.id == pair_id), None)
+        if pair is None:
+            return
+
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background: #1a1a2e; border: 1px solid #334; color: #ccc; "
+            "font-size: 12px; padding: 4px; }"
+            "QMenu::item { padding: 6px 20px; border-radius: 3px; }"
+            "QMenu::item:selected { background: #2a3a5a; color: #fff; }"
+            "QMenu::separator { height: 1px; background: #334; margin: 4px 0; }"
+        )
+
+        type_label = {
+            'anchor': '⚓ horgánypont',
+            'point':  '● morfálási pont',
+            'line':   '╱ vonalpont',
+            'curve':  '〜 görbepont',
+            'auto':   '🤖 auto pont',
+        }.get(pair.point_type, 'pont')
+
+        act_del = menu.addAction(f"✕  {type_label.capitalize()} törlése  (#{pair_id + 1})")
+        act_del.setToolTip("Ezt a pontot és párját törli a másik képen is")
+
+        # Ha csoporthoz tartozik → csoport törlése is felajánlható
+        act_grp = None
+        if pair.group_id >= 0:
+            grp = self.ppm._groups.get(pair.group_id)
+            if grp:
+                n_in_grp = len(self.ppm.get_pairs_in_group(pair.group_id))
+                act_grp = menu.addAction(
+                    f"✕  Egész {grp.group_type} törlése  ({n_in_grp} pont)"
+                )
+                act_grp.setToolTip("A teljes vonalat / görbét törli az összes pontjával")
+
+        chosen = menu.exec(self.mapToGlobal(pos.toPoint()))
+        if chosen == act_del:
+            self.pair_deleted.emit(pair_id)
+        elif act_grp is not None and chosen == act_grp:
+            # Csoport összes pontjának törlése
+            pairs_in_grp = self.ppm.get_pairs_in_group(pair.group_id)
+            for p in pairs_in_grp:
+                self.pair_deleted.emit(p.id)
 
     # ────────────────────────────────────────────────────────
     # HOLD-TO-DRAG TIMER
@@ -752,41 +972,165 @@ class CanvasWidget(QWidget):
         self._hold_timer.start(HOLD_MS)
 
     def _handle_line_click(self, nx: float, ny: float):
+        """Vonal eszköz: csúcspontot rak le a LOKÁLIS pufferbe (PPM nem változik)."""
         if self._state != St.LINE_DRAWING:
+            # Első csúcspont – rajzolás indítása
             self._state = St.LINE_DRAWING
-            self._line_group_id  = -1
-            self._line_pts_norm  = [(nx, ny)]
+            self._line_vertices  = [(nx, ny)]
             self._line_last_norm = (nx, ny)
-            self.point_placed.emit(nx, ny, 'line_start', -1)
         else:
-            self._line_pts_norm.append((nx, ny))
+            # Következő csúcspont – csak hozzáadjuk a helyi listához
+            self._line_vertices.append((nx, ny))
             self._line_last_norm = (nx, ny)
-            self.point_placed.emit(nx, ny, 'line', self._line_group_id)
-        self.drawing_preview.emit(list(self._line_pts_norm))
+
+        # Ellenpár előnézet frissítése
+        self.drawing_preview.emit(list(self._line_vertices))
 
     def _finish_line(self):
+        """Vonal állapot reset (lokális puffer törlése)."""
         self._state           = St.IDLE
         self._line_last_norm  = None
         self._line_mouse_norm = None
         self._line_group_id   = -1
-        self._line_pts_norm   = []
+        self._line_vertices   = []
         self.drawing_preview.emit([])
         self.update()
+
+    def _show_drawing_menu(self, pos: QPointF, tool: str):
+        """Jobb klikk helyi menü vonal/görbe rajzolás közben."""
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background: #1a1a2e; border: 1px solid #334; color: #ccc; "
+            "font-size: 12px; padding: 4px; }"
+            "QMenu::item { padding: 6px 20px; border-radius: 3px; }"
+            "QMenu::item:selected { background: #2a3a5a; color: #fff; }"
+            "QMenu::separator { height: 1px; background: #334; margin: 4px 0; }"
+        )
+
+        label = "vonalat" if tool == 'line' else "görbét"
+        n = len(self._line_vertices) if tool == 'line' else len(self._curve_committed)
+
+        act_del = menu.addAction(f"✕  Utolsó pont törlése")
+        act_del.setToolTip("Eltávolítja a legutóbb lerakott csúcspontot / szegmenst")
+        if (tool == 'line' and len(self._line_vertices) <= 1) or \
+           (tool == 'curve' and not self._curve_segments):
+            act_del.setEnabled(False)
+
+        menu.addSeparator()
+
+        act_done = menu.addAction(f"✔  {label.capitalize()} kész  —  pontok mozgathatók")
+        act_done.setToolTip(
+            "A rajzolt csúcspontok pontpárként kerülnek a szerkesztőbe.\n"
+            "Nincs automatikus közbülső pont. Ezután mozgathatók."
+        )
+        if n < 1:
+            act_done.setEnabled(False)
+
+        act_final = menu.addAction(f"⚡  Teljesen kész  —  szegmensek pontokra osztva")
+        act_final.setToolTip(
+            "A szegmensek hosszától függően közbülső pontokat szúr be,\n"
+            "majd az összes pontot párosítja. Sűrűbb, de nem mozgatható."
+        )
+        if n < 2:
+            act_final.setEnabled(False)
+
+        menu.addSeparator()
+        act_cancel = menu.addAction("✕  Rajzolás törlése  (Escape)")
+        act_cancel.setToolTip("Az egész rajzolás törlése. A PPM nem változik.")
+
+        chosen = menu.exec(self.mapToGlobal(pos.toPoint()))
+
+        if chosen == act_del:
+            if tool == 'line':
+                self._line_delete_last()
+            else:
+                self._curve_delete_last_segment()
+        elif chosen == act_done:
+            if tool == 'line':
+                self._finish_line_movable()
+            else:
+                self._finish_curve_emit()
+        elif chosen == act_final:
+            if tool == 'line':
+                self._finish_line_subdivided()
+            else:
+                self._finish_curve_emit(dense=True)
+        elif chosen == act_cancel:
+            self._cancel_current_drawing()
+
+    def _line_delete_last(self):
+        """Utolsó vonal-csúcspont eltávolítása."""
+        if len(self._line_vertices) > 1:
+            self._line_vertices.pop()
+            self._line_last_norm = self._line_vertices[-1]
+        elif len(self._line_vertices) == 1:
+            self._line_vertices = []
+            self._line_last_norm = None
+            self._state = St.IDLE
+        self.drawing_preview.emit(list(self._line_vertices))
+        self.update()
+
+    def _finish_line_movable(self):
+        """Csúcspontokat emittálja 'stroke_placed' szignállal, felosztás nélkül."""
+        pts = list(self._line_vertices)
+        self._finish_line()
+        if pts:
+            self.stroke_placed.emit(pts, 'line')
+
+    def _finish_line_subdivided(self):
+        """Szegmenseket közbülső pontokra osztja, majd emittálja."""
+        verts = list(self._line_vertices)
+        self._finish_line()
+        if not verts:
+            return
+        pts: list[tuple] = [verts[0]]
+        for i in range(1, len(verts)):
+            prev, curr = verts[i - 1], verts[i]
+            arc = math.hypot(curr[0] - prev[0], curr[1] - prev[1])
+            n_sub = self.ppm.arc_length_to_sample_count(arc)
+            for j in range(1, n_sub):
+                t = j / (n_sub - 1)
+                pts.append((prev[0] + t * (curr[0] - prev[0]),
+                             prev[1] + t * (curr[1] - prev[1])))
+        self.stroke_placed.emit(pts, 'line_sub')
 
     # ────────────────────────────────────────────────────────
     # ESZKÖZ LOGIKA – GÖRBE
     # ────────────────────────────────────────────────────────
 
     def _add_curve_point(self, nx: float, ny: float):
-        """Egy pontot hozzáad a görbe committed listájához és emittálja."""
+        """[Visszafelé-kompatibilis] – most már nem használjuk közvetlen emisszióra."""
         self._curve_committed.append((nx, ny))
-        self.point_placed.emit(nx, ny, 'curve', self._curve_group_id)
+
+    def _curve_delete_last_segment(self):
+        """Utolsó görbe-szegmens eltávolítása."""
+        if not self._curve_segments:
+            return
+        last_seg = self._curve_segments.pop()
+        n = len(last_seg)
+        if n <= len(self._curve_committed):
+            self._curve_committed = self._curve_committed[:-n]
+        # Ha csak a kezdőpont maradt, azt megtartjuk
+        if not self._curve_committed:
+            self._cancel_current_drawing()
+            return
+        self.drawing_preview.emit(list(self._curve_committed))
+        self.update()
+
+    def _finish_curve_emit(self, dense: bool = False):
+        """Görbe lezárása: összes committed pont emittálása stroke_placed szignállal."""
+        pts = list(self._curve_committed)
+        mode = 'curve_dense' if dense else 'curve'
+        self._finish_curve()
+        if pts:
+            self.stroke_placed.emit(pts, mode)
 
     def _finish_curve(self):
-        """Görbe véglegesítése (Enter / dupla klikk)."""
+        """Görbe állapot reset (lokális puffer törlése)."""
         self._state = St.IDLE
         self._curve_group_id = -1
         self._curve_committed = []
+        self._curve_segments  = []
         self._curve_seg_w = []
         self._curve_seg_n = []
         self._curve_preview_counter = 0
@@ -804,14 +1148,16 @@ class CanvasWidget(QWidget):
         self._state = St.IDLE
         self._hold_pair_id    = -1
         self._line_group_id   = -1
-        self._line_pts_norm   = []
+        self._line_vertices   = []
         self._line_last_norm  = None
         self._line_mouse_norm = None
         self._curve_group_id  = -1
         self._curve_committed = []
+        self._curve_segments  = []
         self._curve_seg_w     = []
         self._curve_seg_n     = []
         self._curve_preview_counter = 0
         self._preview_norm    = []
+        # Horgánypont-zár NEM kerül visszaállításra itt – azt a főablak kezeli
         self.drawing_preview.emit([])
         self.update()
