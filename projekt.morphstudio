@@ -1,0 +1,75 @@
+{
+  "src_path": "..\\..\\..\\AppData\\Local\\Temp\\morphstudio_src_aligned.png",
+  "tgt_path": "..\\..\\..\\AppData\\Local\\Temp\\morphstudio_tgt_aligned.png",
+  "version": 1,
+  "pairs": [
+    {
+      "id": 0,
+      "src": [
+        0.3618929952728836,
+        0.0471662148424263
+      ],
+      "tgt": [
+        0.36189301302563737,
+        0.04716620235117304
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 1,
+      "src": [
+        0.754700257842716,
+        0.01222043375127076
+      ],
+      "tgt": [
+        0.7547001866453682,
+        0.012220424412022486
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 2,
+      "src": [
+        0.2188708637730984,
+        0.8191502880379531
+      ],
+      "tgt": [
+        0.23100257824916443,
+        0.8427001736650045
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 3,
+      "src": [
+        0.9198807477438764,
+        0.8318578447983733
+      ],
+      "tgt": [
+        0.9367129196678209,
+        0.7663433715849716
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    }
+  ],
+  "groups": [],
+  "next_pair_id": 4,
+  "next_group_id": 0,
+  "manual_color_idx": 0
+}

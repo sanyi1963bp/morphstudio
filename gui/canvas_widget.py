@@ -748,11 +748,9 @@ class CanvasWidget(QWidget):
     # ────────────────────────────────────────────────────────
 
     def mousePressEvent(self, ev: QMouseEvent):
-        if self._ro:
-            return
         pos  = ev.position()
-        norm = self._w2n(pos)
 
+        # Pan mindkét módban engedélyezett (readonly is)
         if ev.button() == Qt.MiddleButton:
             self._pan_start = pos
             self.setCursor(Qt.ClosedHandCursor)
@@ -764,6 +762,10 @@ class CanvasWidget(QWidget):
             self._rpan_active = False
             return
 
+        if self._ro:
+            return
+
+        norm = self._w2n(pos)
         if ev.button() == Qt.LeftButton:
             self._press_pos = pos
             self._handle_left_press(pos, norm)

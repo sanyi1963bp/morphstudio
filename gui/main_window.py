@@ -297,45 +297,49 @@ class MainWindow(QMainWindow):
         def sep():
             f = QFrame()
             f.setFrameShape(QFrame.VLine)
-            f.setStyleSheet("color: #333; max-width: 1px; margin: 4px 6px;")
+            f.setStyleSheet("color: #2a2a2a; max-width: 1px; margin: 3px 5px;")
             tb.addWidget(f)
 
-        def lbl(t):
-            l = QLabel(t)
-            l.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 10px; padding: 0 4px;")
-            tb.addWidget(l)
+        def phase_lbl(num: str, text: str):
+            """Fázis felirat: szám + szöveg."""
+            w = QWidget()
+            hl = QHBoxLayout(w)
+            hl.setContentsMargins(4, 0, 2, 0)
+            hl.setSpacing(3)
+            n = QLabel(num)
+            n.setStyleSheet(
+                "color: #ffffff; background: #2a3a50; border-radius: 3px;"
+                "font-size: 9px; font-weight: bold; padding: 1px 4px;"
+            )
+            t = QLabel(text)
+            t.setStyleSheet(f"color: {TEXT_SECONDARY}; font-size: 9px;")
+            hl.addWidget(n)
+            hl.addWidget(t)
+            tb.addWidget(w)
 
-        def tbtn(text, tip, slot, checkable=False):
+        def tbtn(text, tip, slot, checkable=False, style=None):
             b = QPushButton(text)
             b.setFixedHeight(32)
             b.setCheckable(checkable)
             b.setToolTip(tip)
             if slot:
                 b.clicked.connect(slot)
+            if style:
+                b.setStyleSheet(style)
             tb.addWidget(b)
             return b
 
-        # Varázsló
+        # ── 1. BETÖLTÉS ──────────────────────────────────────
+        phase_lbl("1", "BETÖLTÉS")
         tbtn("🧙 Varázsló",
              "Képek betöltése varázsló  [Ctrl+W]\n\n"
              "Forrás és cél kép kiválasztása.\n"
-             "Ezután az ⚓ Horgánypont eszközzel igazítsd a képeket.",
+             "Ezután rakj horgánypontokat az igazításhoz.",
              self._launch_wizard)
         sep()
 
-        # Eszközök
-        lbl("ESZKÖZ:")
-
-        self.btn_select = tbtn(
-            "↖ Kijelölés",
-            "Kijelölés és mozgatás\n\n"
-            "Bal klikk ponton: kijelöl\n"
-            "Bal klikk + tartás 200ms: húzhatóvá válik (villogó keret)\n"
-            "Bal klikk + húzás üres területen: téglalap kijelölés\n"
-            "Jobb klikk ponton: törli a pontot és párját\n"
-            "Delete: kijelölt pontok törlése",
-            self._set_tool_select, checkable=True)
-        self._tool_btns.append(self.btn_select)
+        # ── 2. IGAZÍTÁS ──────────────────────────────────────
+        phase_lbl("2", "IGAZÍTÁS")
 
         self.btn_anchor = tbtn(
             "⚓ Horgánypont",
@@ -349,9 +353,8 @@ class MainWindow(QMainWindow):
             self._set_tool_anchor, checkable=True)
         self._tool_btns.append(self.btn_anchor)
 
-        # ── Igazítás gomb (horgánypontok után) ──
         self.btn_align = tbtn(
-            "⚙ Igazítás alkalmazása",
+            "⚙ Igazítás",
             "Hasonlósági transzformáció kiszámítása és alkalmazása  [Ctrl+A]\n\n"
             "Feltétel: min. 2 horgánypont pár mindkét képen.\n\n"
             "Elvégzett műveletek:\n"
@@ -360,13 +363,16 @@ class MainWindow(QMainWindow):
             "  3. Közös tartalom kivágása (axis-aligned)\n"
             "  4. Összes pont koordinátájának újraszámítása\n\n"
             "Az eredeti képek nem módosulnak.",
-            self._apply_alignment_from_anchors)
-        self.btn_align.setStyleSheet(
-            "QPushButton { color: #ffaa00; border: 1px solid #554400; }"
-            "QPushButton:hover { color: #ffd000; border-color: #ffd000; }"
-            "QPushButton:disabled { color: #443300; border-color: #332200; }"
-        )
+            self._apply_alignment_from_anchors,
+            style=(
+                "QPushButton { color: #ffaa00; border: 1px solid #554400; }"
+                "QPushButton:hover { color: #ffd000; border-color: #ffd000; }"
+                "QPushButton:disabled { color: #443300; border-color: #332200; }"
+            ))
         sep()
+
+        # ── 3. MORFÁLÁSI PONTOK ──────────────────────────────
+        phase_lbl("3", "PONTOK")
 
         self.btn_point = tbtn(
             "● Pont",
@@ -382,8 +388,7 @@ class MainWindow(QMainWindow):
             "Polyline (töröttvonal) rajzolása\n\n"
             "Klikk → pont lerak + pár a másik oldalon\n"
             "Újabb klikk → következő pont + összekötő vonal\n"
-            "Dupla klikk → vonal lezárása\n\n"
-            "Vonal szín: kék  |  Pontok szín: zöld",
+            "Dupla klikk → vonal lezárása",
             self._set_tool_line, checkable=True)
         self._tool_btns.append(self.btn_line)
 
@@ -391,19 +396,11 @@ class MainWindow(QMainWindow):
             "〜 Görbe",
             "Szabad kézi görbe rajzolása\n\n"
             "Klikk + húzás → görbe rajzolás\n"
-            "Felengedés → görbe lezárva, automatikus mintavételezés\n"
-            "A program a görbe hosszától függően oszt fel pontokra\n"
-            "Minden pontnak párja keletkezik a másik képen\n\n"
-            "Görbe szín: lila",
+            "Felengedés → görbe lezárva, automatikus mintavételezés",
             self._set_tool_curve, checkable=True)
         self._tool_btns.append(self.btn_curve)
 
-        # Alap eszköz
-        self.btn_point.setChecked(True)
-        sep()
-
-        # Auto egyeztetés
-        tbtn("🤖 Auto (LightGlue)",
+        tbtn("🤖 Auto",
              "DISK + LightGlue automatikus pontpárosítás\n\n"
              "A program automatikusan megtalálja az egyező\n"
              "területeket a két képen és pontpárokat generál.\n\n"
@@ -411,22 +408,29 @@ class MainWindow(QMainWindow):
              self._auto_match)
         sep()
 
-        # Undo / Redo
-        tbtn("↩ Vissza", "Utolsó művelet visszavonása  [Ctrl+Z]",
-             self._undo)
-        tbtn("↪ Újra",   "Visszavont művelet újra elvégzése  [Ctrl+Y]",
-             self._redo)
-        sep()
+        # ── 4. SZERKESZTÉS ───────────────────────────────────
+        phase_lbl("4", "SZERKESZTÉS")
 
-        # Zoom
-        lbl("ZOOM:")
-        tbtn("🔍+", "Nagyítás  [Ctrl++]",         self._zoom_in)
-        tbtn("🔍-", "Kicsinyítés  [Ctrl+-]",       self._zoom_out)
+        self.btn_select = tbtn(
+            "↖ Kijelölés",
+            "Kijelölés és mozgatás\n\n"
+            "Bal klikk ponton: kijelöl\n"
+            "Bal klikk + tartás 200ms: húzhatóvá válik\n"
+            "Bal klikk + húzás üres területen: téglalap kijelölés\n"
+            "Jobb klikk ponton: törli a pontot és párját\n"
+            "Delete: kijelölt pontok törlése",
+            self._set_tool_select, checkable=True)
+        self._tool_btns.append(self.btn_select)
+
+        tbtn("↩", "Utolsó művelet visszavonása  [Ctrl+Z]", self._undo)
+        tbtn("↪", "Visszavont művelet újra elvégzése  [Ctrl+Y]", self._redo)
+
+        tbtn("🔍+", "Nagyítás  [Ctrl++]",  self._zoom_in)
+        tbtn("🔍-", "Kicsinyítés  [Ctrl+-]", self._zoom_out)
         tbtn("⊡",   "Képek az ablakhoz igazítva  [Ctrl+0]", self._zoom_fit)
-        sep()
 
         # Horgánypontok checkbox
-        self.anchor_morph_cb = QCheckBox("Horgánypontok morfáláshoz is")
+        self.anchor_morph_cb = QCheckBox("Horgánypontok morfáláshoz")
         self.anchor_morph_cb.setChecked(True)
         self.anchor_morph_cb.setToolTip(
             "Ha bekapcsolt: a horgánypontok az igazításon\n"
@@ -438,9 +442,27 @@ class MainWindow(QMainWindow):
         tb.addWidget(self.anchor_morph_cb)
         sep()
 
-        # Export
-        tbtn("💾 GIF", "Animált GIF exportálása", self._export_gif)
-        tbtn("🎬 MP4", "MP4 video exportálása",   self._export_mp4)
+        # ── 5. EXPORT ────────────────────────────────────────
+        phase_lbl("5", "EXPORT")
+
+        _export_style = (
+            "QPushButton { color: #00ee88; border: 1px solid #005533;"
+            " border-radius: 5px; padding: 6px 14px; font-weight: bold; }"
+            "QPushButton:hover { background: #004422; border-color: #00ee88; color: #ffffff; }"
+            "QPushButton:pressed { background: #003318; }"
+        )
+        tbtn("🎬 MP4 / WebM", "Videó exportálása (MP4 vagy WebM)\n\n"
+             "H.264 / H.265 / VP9 codec\n"
+             "Ping-pong vagy előre irány\n"
+             "Felbontás, FPS, minőség beállítható",
+             self._export_mp4, style=_export_style)
+        tbtn("🎞 GIF", "Animált GIF exportálása\n\n"
+             "Pillow-alapú, ffmpeg nélkül is működik\n"
+             "Ping-pong támogatás, méretcsökkentés",
+             self._export_gif, style=_export_style)
+
+        # Alap eszköz
+        self.btn_point.setChecked(True)
 
     # ────────────────────────────────────────────────────────
     # KÖZPONTI TERÜLET
@@ -671,6 +693,33 @@ class MainWindow(QMainWindow):
         )
         row2.addWidget(self.frames_spin)
         row2.addStretch()
+
+        # ── Morphing mód checkboxek ──────────────────────────
+        row2.addWidget(self._small_label("Mód:"))
+        self.cb_tps = QCheckBox("TPS")
+        self.cb_del = QCheckBox("Delaunay")
+        self.cb_idw = QCheckBox("IDW")
+        _cb_style = (
+            f"QCheckBox{{color:{TEXT_SECONDARY};font-size:11px;spacing:4px;}}"
+            f"QCheckBox:hover{{color:#ffffff;}}"
+            f"QCheckBox::indicator{{width:13px;height:13px;border:1px solid #444;"
+            f"border-radius:2px;background:#1a1a1a;}}"
+            f"QCheckBox::indicator:checked{{background:{NEON_CYAN};"
+            f"border:1px solid {NEON_CYAN};}}"
+        )
+        for cb, tip in [
+            (self.cb_tps, "Thin-Plate Spline – globális sima deformáció (alapértelmezett)"),
+            (self.cb_del, "Delaunay háromszögháló – helyi affin transzformáció, épületeknél ideális"),
+            (self.cb_idw, "Inverse Distance Weighting – sima helyi deformáció"),
+        ]:
+            cb.setStyleSheet(_cb_style)
+            cb.setToolTip(tip)
+            row2.addWidget(cb)
+        self.cb_tps.setChecked(True)
+        self.cb_tps.stateChanged.connect(self._on_morph_mode_changed)
+        self.cb_del.stateChanged.connect(self._on_morph_mode_changed)
+        self.cb_idw.stateChanged.connect(self._on_morph_mode_changed)
+        row2.addSpacing(10)
 
         self.pairs_label = QLabel("Pontpárok: 0")
         self.pairs_label.setStyleSheet(f"color: {NEON_CYAN}; font-size: 11px;")
@@ -1510,6 +1559,28 @@ class MainWindow(QMainWindow):
         # Csúszka: gyors frissítés (60ms), párokat nem illesztjük újra
         self._morph_timer.start(60)
 
+    def _on_morph_mode_changed(self):
+        """Morphing mód checkbox váltás → WarpEngine frissítés + előnézet."""
+        modes = []
+        if self.cb_tps.isChecked():
+            modes.append('tps')
+        if self.cb_del.isChecked():
+            modes.append('delaunay')
+        if self.cb_idw.isChecked():
+            modes.append('idw')
+
+        # Legalább egy mód legyen aktív
+        if not modes:
+            self.cb_tps.blockSignals(True)
+            self.cb_tps.setChecked(True)
+            self.cb_tps.blockSignals(False)
+            modes = ['tps']
+
+        self._warp.set_mode(modes)
+        # Cache törölve a set_mode-ban; azonnali újraszámítás
+        self._pending_t = self.morph_slider.value() / 100.0
+        self._morph_timer.start(50)
+
     def _zoom_in(self):
         self.src_canvas.zoom(1.2)
         self.tgt_canvas.zoom(1.2)
@@ -1558,6 +1629,7 @@ class MainWindow(QMainWindow):
         """Debounced morph frissítés: RBF újraillesztés ha szükséges, majd preview."""
         # 1. RBF újraillesztés ha a párok változtak
         if self._pairs_dirty:
+            self._pairs_dirty = False   # reset itt, hogy csúszka-mozgatásnál ne retry-oljon
             src_arr, tgt_arr = self.ppm.get_src_tgt_arrays()
             if src_arr is not None and len(src_arr) >= 3:
                 ok = self._warp.set_point_pairs(src_arr, tgt_arr)
@@ -1567,7 +1639,6 @@ class MainWindow(QMainWindow):
             else:
                 self._show_dissolve_preview()
                 return
-            self._pairs_dirty = False
 
         # 2. Preview kép generálása
         img = self._warp.morph_preview(self._pending_t)
@@ -1796,12 +1867,20 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def _export_gif(self):
-        """GIF export – egyelőre MP4 dialógusra irányít."""
-        self.statusBar().showMessage(
-            "ℹ GIF export jelenleg nem elérhető – használd az MP4 exportot, "
-            "majd konvertálj (pl. ffmpeg -i morph.mp4 morph.gif)."
-        )
-        self._export_mp4()
+        """Animált GIF export dialógus megnyitása."""
+        if not self._src_path or not self._tgt_path:
+            self.statusBar().showMessage(
+                "⚠ Exportáláshoz előbb töltsd be a képeket!")
+            return
+        if self._warp._src is None:
+            self.statusBar().showMessage(
+                "⚠ A Warp engine nem inicializált – töltsd be a képeket!")
+            return
+
+        from gui.export_dialog import GifExportDialog
+        src_shape = self._warp._src.shape
+        dlg = GifExportDialog(self._warp, src_shape, parent=self)
+        dlg.exec()
 
     def _export_frames(self):
         """PNG képkocka-sorozat exportálása."""

@@ -263,10 +263,13 @@ class AutoMatchDialog(QDialog):
                 if name in avail_set:
                     cb.setChecked(True)
                 # Leválasztjuk az egyszeres logikát (ha volt)
-                try:
-                    cb.clicked.disconnect()
-                except RuntimeError:
-                    pass
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    try:
+                        cb.clicked.disconnect()
+                    except (RuntimeError, TypeError):
+                        pass
 
     def _single_select(self, selected_name: str):
         """Egyszeres módban csak a kiválasztott marad bejelölve."""

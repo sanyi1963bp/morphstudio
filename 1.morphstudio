@@ -1,0 +1,491 @@
+{
+  "src_path": "..\\..\\..\\AppData\\Local\\Temp\\morphstudio_src_aligned.png",
+  "tgt_path": "..\\..\\..\\AppData\\Local\\Temp\\morphstudio_tgt_aligned.png",
+  "version": 1,
+  "pairs": [
+    {
+      "id": 0,
+      "src": [
+        0.3562824114088159,
+        0.04379639001349528
+      ],
+      "tgt": [
+        0.35628240280925216,
+        0.043796379490102205
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 1,
+      "src": [
+        0.7492707433016421,
+        0.012166835357624835
+      ],
+      "tgt": [
+        0.7492707114205575,
+        0.012166828885438855
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 2,
+      "src": [
+        0.21245678478824548,
+        0.80923161268556
+      ],
+      "tgt": [
+        0.2259205948387688,
+        0.8383853019850851
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 3,
+      "src": [
+        0.9255077787381158,
+        0.8218834345479081
+      ],
+      "tgt": [
+        0.9559578609375264,
+        0.7767463619322232
+      ],
+      "color": "#ff3333",
+      "point_type": "anchor",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 4,
+      "src": [
+        0.39878542510121456,
+        0.2168507469754007
+      ],
+      "tgt": [
+        0.3867744337137706,
+        0.17300453717855302
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 5,
+      "src": [
+        0.39372469635627527,
+        0.8173905580415277
+      ],
+      "tgt": [
+        0.41146331765951405,
+        0.8284936765548578
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 6,
+      "src": [
+        0.21491228070175436,
+        0.8173905580415277
+      ],
+      "tgt": [
+        0.22862721366776617,
+        0.846368898471368
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 7,
+      "src": [
+        0.22334682860998648,
+        0.3959591116793333
+      ],
+      "tgt": [
+        0.22894407032450587,
+        0.4116171441352817
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 8,
+      "src": [
+        0.32456140350877194,
+        0.3775214859009873
+      ],
+      "tgt": [
+        0.331331511468732,
+        0.3861427768942232
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 9,
+      "src": [
+        0.32793522267206476,
+        0.19314522811752727
+      ],
+      "tgt": [
+        0.3307506201431009,
+        0.18307878014048107
+      ],
+      "color": "#00cc44",
+      "point_type": "line",
+      "group_id": 0,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 15,
+      "src": [
+        0.6260211676957312,
+        0.5875455080356033
+      ],
+      "tgt": [
+        0.6091745545623884,
+        0.5710584175834904
+      ],
+      "color": "#ffe000",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 16,
+      "src": [
+        0.6374119467381145,
+        0.585928635093383
+      ],
+      "tgt": [
+        0.6197040760293695,
+        0.5683182789561181
+      ],
+      "color": "#bf5fff",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 17,
+      "src": [
+        0.6367215964931217,
+        0.6161102633481614
+      ],
+      "tgt": [
+        0.6201428060904937,
+        0.599829873170899
+      ],
+      "color": "#ff4444",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 18,
+      "src": [
+        0.6253308174507384,
+        0.6171881786429749
+      ],
+      "tgt": [
+        0.610271379715199,
+        0.6005149078277421
+      ],
+      "color": "#44ffee",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 19,
+      "src": [
+        0.646731675045519,
+        0.5605976256652654
+      ],
+      "tgt": [
+        0.6306723275574747,
+        0.533381511457122
+      ],
+      "color": "#ffaa00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 20,
+      "src": [
+        0.6129045130408657,
+        0.5676040750815533
+      ],
+      "tgt": [
+        0.5865799564144918,
+        0.5453696179518756
+      ],
+      "color": "#88ff00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 21,
+      "src": [
+        0.6168616869271334,
+        0.559764494025973
+      ],
+      "tgt": [
+        0.5925028122396685,
+        0.5364641674129157
+      ],
+      "color": "#ff88cc",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 23,
+      "src": [
+        0.6111786374283834,
+        0.6365906539496182
+      ],
+      "tgt": [
+        0.5885542416895506,
+        0.6289438460867292
+      ],
+      "color": "#ffcc00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 24,
+      "src": [
+        0.6262533599936557,
+        0.645888960006783
+      ],
+      "tgt": [
+        0.6111488398374474,
+        0.633396571356209
+      ],
+      "color": "#00ff88",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 25,
+      "src": [
+        0.645528361928154,
+        0.6270473314379575
+      ],
+      "tgt": [
+        0.6324272478019715,
+        0.6101053930235449
+      ],
+      "color": "#00d4ff",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 26,
+      "src": [
+        0.6139025351144921,
+        0.6285782282388968
+      ],
+      "tgt": [
+        0.5935996373924791,
+        0.6155856702782894
+      ],
+      "color": "#ff6b35",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 32,
+      "src": [
+        0.6295714658689283,
+        0.456947430444298
+      ],
+      "tgt": [
+        0.6112234908744878,
+        0.42450037941187085
+      ],
+      "color": "#ff4444",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 33,
+      "src": [
+        0.6376677349374328,
+        0.49255250505076253
+      ],
+      "tgt": [
+        0.6190172690003599,
+        0.4603320084759438
+      ],
+      "color": "#44ffee",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 34,
+      "src": [
+        0.6235036201069556,
+        0.4921227941349968
+      ],
+      "tgt": [
+        0.6025637374012965,
+        0.4610080769488508
+      ],
+      "color": "#ffaa00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 35,
+      "src": [
+        0.619786724413741,
+        0.5051774253209864
+      ],
+      "tgt": [
+        0.5904400825388288,
+        0.4806140626631549
+      ],
+      "color": "#88ff00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 36,
+      "src": [
+        0.5868782543850506,
+        0.6042771293183702
+      ],
+      "tgt": [
+        0.5596979577089999,
+        0.592841429165723
+      ],
+      "color": "#ff88cc",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 37,
+      "src": [
+        0.6018509895370253,
+        0.6142605706808977
+      ],
+      "tgt": [
+        0.578316427676361,
+        0.6023063877864215
+      ],
+      "color": "#00aaff",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    },
+    {
+      "id": 38,
+      "src": [
+        0.5733748056691947,
+        0.615146515909643
+      ],
+      "tgt": [
+        0.5446797478733594,
+        0.6068729691760614
+      ],
+      "color": "#ffcc00",
+      "point_type": "manual",
+      "group_id": -1,
+      "visible": true,
+      "use_in_morph": true
+    }
+  ],
+  "groups": [
+    {
+      "id": 0,
+      "group_type": "line",
+      "color": "#00d4ff",
+      "pair_ids": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "id": 1,
+      "group_type": "curve",
+      "color": "#ff6b35",
+      "pair_ids": []
+    },
+    {
+      "id": 2,
+      "group_type": "curve",
+      "color": "#ffe000",
+      "pair_ids": []
+    },
+    {
+      "id": 3,
+      "group_type": "curve",
+      "color": "#bf5fff",
+      "pair_ids": []
+    }
+  ],
+  "next_pair_id": 39,
+  "next_group_id": 4,
+  "manual_color_idx": 23
+}

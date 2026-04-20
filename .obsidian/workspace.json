@@ -1,0 +1,197 @@
+{
+  "main": {
+    "id": "4ecffe14ec2ecdf4",
+    "type": "split",
+    "children": [
+      {
+        "id": "271b263fb3988a8e",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "e99cc47f6ed6dc13",
+            "type": "leaf",
+            "state": {
+              "type": "image",
+              "state": {
+                "file": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e.jpg"
+              },
+              "icon": "lucide-image",
+              "title": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "e70e78db166220dd",
+    "type": "split",
+    "children": [
+      {
+        "id": "b3757f91524f8515",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "29cd83e1d0850aef",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Fájlkezelő"
+            }
+          },
+          {
+            "id": "145be0ed5af9d716",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Keresés"
+            }
+          },
+          {
+            "id": "254547f54689d415",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "Könyvjelzők"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "b2b7a6a1fe76032e",
+    "type": "split",
+    "children": [
+      {
+        "id": "e078f6ee03779015",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "352e8bcd0cab572c",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e.jpg",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e visszahivatkozásai"
+            }
+          },
+          {
+            "id": "88e761ad46aa282d",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e.jpg",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Kimenő kapcsolatok a(z) budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e jegyzetből"
+            }
+          },
+          {
+            "id": "de54d8f6c25a9b58",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Címkék"
+            }
+          },
+          {
+            "id": "48fe6887302ecec0",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "Minden tulajdonság"
+            }
+          },
+          {
+            "id": "c9b57076ac446961",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e.jpg",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "budapest-felszabadulas-teri-aluljaro-epitese-1975-rgykor-hu_6019092410d0c7be6760edcf4a11643e vázlata"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Gyors váltó megnyitása": false,
+      "graph:Gráf nézet megnyitása": false,
+      "canvas:Új vászon létrehozása": false,
+      "daily-notes:Mai jegyzet megnyitása": false,
+      "templates:Sablon beszúrása": false,
+      "command-palette:Parancspaletta megnyitása": false,
+      "bases:Új bázis létrehozása": false
+    }
+  },
+  "active": "29cd83e1d0850aef",
+  "lastOpenFiles": [
+    "gui/point_pair_manager.py.tmp.5.1776525775138",
+    "gui/canvas_widget.py.tmp.5.1776525762735",
+    "Névtelen",
+    "43842001_RptyuxNIls4bEqGojl2KP8Md-bAb_-QNL1eCZo1oQ3c.jpg",
+    "1.jpg",
+    "klotild-palotak-epitese.jpg",
+    "regi-apponyi-ter-kigyo-ter-felszabadulas-ter-ferenciek-tere.jpg",
+    "fortepan_32570 (1).jpg",
+    "budapest-klotild-palotak-1905_2e02eccfb0f4623468e0bc7266e6b349 (2).jpg",
+    "5001827_KqGkwwe_D-q6YrUl0kcMN47O7FCY4rPZ0_Q2txMHArU.jpg"
+  ]
+}
