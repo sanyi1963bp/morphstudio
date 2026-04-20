@@ -9,6 +9,10 @@ Igazítás munkafolyamat (varázsló-mentes):
      képek frissítése, koordináták újraszámítása
 """
 
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout,
     QSplitter, QLabel, QToolBar, QStatusBar,
@@ -22,6 +26,28 @@ from PySide6.QtGui import QAction, QFont, QKeySequence
 from gui.styles import MAIN_STYLE, NEON_CYAN, NEON_ORANGE, NEON_GREEN, TEXT_SECONDARY, BG_PANEL
 from gui.canvas_widget import CanvasWidget
 from gui.point_pair_manager import PointPairManager
+
+
+# ── Rögzített vonal objektum ─────────────────────────────────
+@dataclass
+class LineObject:
+    """
+    Dupla-klikkel / Enter-rel rögzített polyline.
+
+    Csúcspontok (src_verts / tgt_verts): a vezérlőpontok – ezeket húzhatja a felhasználó.
+
+    Gyermekpontok (child_group_id, child_t_params):
+      Ha "Pontokká alakítás" hívódik, a szegmenseket ívhossz alapján pontokra osztjuk,
+      és PPM párokat hozunk létre. A csoport id-je child_group_id-ben, a t-paraméterek
+      (0..1 a teljes vonal mentén) child_t_params-ban vannak tárolva.
+      Ha valamelyik csúcspontot mozgatják, _recompute_child_points() újraszámítja
+      az összes gyermekpont helyzetét → követik a vonalat.
+    """
+    id:             int
+    src_verts:      list = field(default_factory=list)   # [(nx,ny),...] forrás csúcsok
+    tgt_verts:      list = field(default_factory=list)   # [(nx,ny),...] cél csúcsok
+    child_group_id: int  = -1                            # PPM csoport (-1 = nincs)
+    child_t_params: list = field(default_factory=list)   # t ∈ [0,1] a vonal mentén
 
 
 class MainWindow(QMainWindow):
@@ -152,6 +178,10 @@ class MainWindow(QMainWindow):
         # ── Horgánypont kétlépéses lerakás ──────────────────────
         self._anchor_pending_pos:  tuple | None = None   # első kattintás pozíciója
         self._anchor_pending_side: str   | None = None   # 'src' vagy 'tgt'
+
+        # ── Rögzített vonal objektumok ───────────────────────
+        self._line_objects:  list[LineObject] = []
+        self._next_line_id:  int = 0
 
         # ── Morph motor ──────────────────────────────────────────
         from core.warp_engine import WarpEngine
@@ -500,6 +530,22 @@ class MainWindow(QMainWindow):
         canvas.drawing_preview.connect(
             lambda pts, s=_side: self._on_drawing_preview(pts, s)
         )
+
+        # ── Rögzített vonal szignálok ──────────────────────
+        _pid2 = panel_id
+        canvas.line_committed.connect(
+            lambda verts, p=_pid2: self._on_line_committed(verts, p)
+        )
+        canvas.line_vertex_deleted.connect(self._on_line_vertex_deleted)
+        canvas.line_vertex_inserted.connect(
+            lambda lid, sidx, pos, p=_pid2: self._on_line_vertex_inserted(lid, sidx, pos, p)
+        )
+        canvas.line_vertex_selected.connect(
+            lambda lid, vidx, p=_pid2: self._on_line_vertex_selected(lid, vidx, p)
+        )
+        canvas.line_changed.connect(self._on_line_changed)
+        canvas.line_deleted.connect(self._on_line_deleted)
+        canvas.line_convert.connect(self._on_line_convert)
 
         if panel_id == 'source':
             self.src_canvas = canvas
@@ -911,6 +957,239 @@ class MainWindow(QMainWindow):
         else:
             self.src_canvas.set_preview(counterparts)
             self.tgt_canvas.set_preview([])
+
+    # ────────────────────────────────────────────────────────
+    # RÖGZÍTETT VONAL OBJEKTUMOK
+    # ────────────────────────────────────────────────────────
+
+    def _line_by_id(self, line_id: int):
+        return next((l for l in self._line_objects if l.id == line_id), None)
+
+    def _on_line_committed(self, verts: list, panel_id: str):
+        """Dupla klikkel / Enter-rel rögzített vonal fogadása."""
+        if len(verts) < 2:
+            return
+        side = 'src' if panel_id == 'source' else 'tgt'
+
+        if side == 'src':
+            src_verts = list(verts)
+            tgt_verts = [self.ppm.suggest_counterpart('src', v) for v in verts]
+        else:
+            src_verts = [self.ppm.suggest_counterpart('tgt', v) for v in verts]
+            tgt_verts = list(verts)
+
+        line = LineObject(id=self._next_line_id,
+                          src_verts=src_verts, tgt_verts=tgt_verts)
+        self._next_line_id += 1
+        self._line_objects.append(line)
+        self._update_canvas_lines()
+        n = len(verts)
+        self.statusBar().showMessage(
+            f"✔ L{line.id + 1} vonal rögzítve  ({n} csúcspont)  |  "
+            "Jobb klikk csúcson: Pont törlése / Pontokká alakítás / Vonal törlése"
+        )
+
+    def _on_line_vertex_deleted(self, line_id: int, vert_idx: int):
+        """Csúcspont törlése – mindkét oldalon eltávolítja az adott indexű pontot."""
+        line = self._line_by_id(line_id)
+        if line is None:
+            return
+        if len(line.src_verts) <= 2:
+            self._delete_line_with_children(line_id)
+            self.statusBar().showMessage(f"✕ L{line_id + 1} vonal törölve (túl kevés csúcs).")
+        else:
+            line.src_verts.pop(vert_idx)
+            line.tgt_verts.pop(vert_idx)
+            self._recompute_child_points(line)
+            self.statusBar().showMessage(
+                f"✕ L{line_id + 1}: {vert_idx + 1}. csúcs törölve.")
+        self._update_canvas_lines()
+
+    def _on_line_vertex_inserted(self, line_id: int, seg_idx: int,
+                                  pos: tuple, panel_id: str):
+        """Dupla klikk szakaszon – új csúcs beszúrása, a másik oldalon becslés."""
+        line = self._line_by_id(line_id)
+        if line is None:
+            return
+        side = 'src' if panel_id == 'source' else 'tgt'
+        if side == 'src':
+            line.src_verts.insert(seg_idx + 1, pos)
+            est = self.ppm.suggest_counterpart('src', pos)
+            line.tgt_verts.insert(seg_idx + 1, est)
+        else:
+            line.tgt_verts.insert(seg_idx + 1, pos)
+            est = self.ppm.suggest_counterpart('tgt', pos)
+            line.src_verts.insert(seg_idx + 1, est)
+        self._recompute_child_points(line)
+        self._update_canvas_lines()
+        self.statusBar().showMessage(
+            f"✔ L{line_id + 1}: új csúcs a {seg_idx + 1}. szakaszon.")
+
+    def _on_line_vertex_selected(self, line_id: int, vert_idx: int, from_panel_id: str):
+        """Csúcspont kijelölése → a másik canvas is mutatja a párpontot kiemelve."""
+        other = self.tgt_canvas if from_panel_id == 'source' else self.src_canvas
+        other.set_partner_line_selection(line_id, vert_idx)
+
+    def _on_line_changed(self, line_id: int):
+        """Canvas módosította a LineObject csúcsait – gyermekpontok újraszámítása."""
+        line = self._line_by_id(line_id)
+        if line is not None:
+            self._recompute_child_points(line)
+        self.src_canvas.update()
+        self.tgt_canvas.update()
+
+    def _on_line_deleted(self, line_id: int):
+        """Egész vonal törlése (gyermekpontokkal együtt)."""
+        self._delete_line_with_children(line_id)
+        self._update_canvas_lines()
+        self.statusBar().showMessage(f"✕ L{line_id + 1} vonal törölve.")
+
+    def _on_line_convert(self, line_id: int):
+        """
+        Vonalat pontokra oszt és PPM párokként rögzíti – a vonal objektum megmarad.
+
+        Ha a vonalnak már vannak gyermekpontjai, először azokat törli,
+        majd újra felosztja az aktuális csúcsgeometria alapján.
+        Minden csúcspontmozgatás után _recompute_child_points() frissíti a pozíciókat.
+        """
+        line = self._line_by_id(line_id)
+        if line is None:
+            return
+
+        # Régi gyermekpontok törlése ha vannak
+        if line.child_group_id >= 0:
+            for pair in list(self.ppm.get_pairs_in_group(line.child_group_id)):
+                self.ppm.delete_pair(pair.id)
+            line.child_group_id = -1
+            line.child_t_params = []
+
+        # t-paraméterek kiszámítása a forrás oldal geometriájából
+        t_params = self._line_t_params(line.src_verts)
+        if not t_params:
+            return
+
+        # PPM csoport létrehozása
+        gid = self.ppm.start_group('line')
+        self.src_canvas.set_line_group_id(gid)
+        self.tgt_canvas.set_line_group_id(gid)
+
+        n_added = 0
+        for t in t_params:
+            sp = self._interp_line(line.src_verts, t)
+            tp = self._interp_line(line.tgt_verts, t)
+            self.ppm.add_to_group(gid, src=sp, tgt=tp)
+            n_added += 1
+
+        line.child_group_id = gid
+        line.child_t_params = list(t_params)
+
+        self._update_canvas_lines()
+        self._update_status()
+        self._pairs_dirty = True
+        self._morph_timer.start(200)
+        self.statusBar().showMessage(
+            f"✔ L{line_id + 1} → {n_added} PPM pontpár  (csoport #{gid})  "
+            "| vonal objektum megmarad – csúcsmozgatás frissíti a pontokat"
+        )
+
+    # ── Vonal helper metódusok ───────────────────────────────
+
+    def _delete_line_with_children(self, line_id: int):
+        """Vonalat és gyermekpontjait törli (PPM + line_objects)."""
+        line = self._line_by_id(line_id)
+        if line is not None and line.child_group_id >= 0:
+            for pair in list(self.ppm.get_pairs_in_group(line.child_group_id)):
+                self.ppm.delete_pair(pair.id)
+        self._line_objects = [l for l in self._line_objects if l.id != line_id]
+
+    def _recompute_child_points(self, line: "LineObject"):
+        """
+        Ha a vonalnak vannak gyermekpontjai, újraszámítja a pozícióikat
+        a tárolt t-paraméterek és az aktuális csúcsgeometria alapján.
+        """
+        if line.child_group_id < 0 or not line.child_t_params:
+            return
+        pairs = self.ppm.get_pairs_in_group(line.child_group_id)
+        if not pairs:
+            return
+        t_list = line.child_t_params
+        for pair, t in zip(pairs, t_list):
+            pair.src = self._interp_line(line.src_verts, t)
+            pair.tgt = self._interp_line(line.tgt_verts, t)
+        self.ppm.pairs_changed.emit()
+        self._pairs_dirty = True
+        self._morph_timer.start(200)
+
+    @staticmethod
+    def _line_t_params(verts: list) -> list:
+        """
+        Vonalat ívhossz alapján felosztja és visszaadja a t-paramétereket [0..1].
+        Minden eredeti csúcs és a szegmensek közbülső pontjai is belekerülnek.
+        """
+        import math
+        from gui.point_pair_manager import PointPairManager
+        if len(verts) < 2:
+            return [0.0] * len(verts)
+
+        seg_lens = [
+            math.hypot(verts[i+1][0] - verts[i][0], verts[i+1][1] - verts[i][1])
+            for i in range(len(verts) - 1)
+        ]
+        total = max(sum(seg_lens), 1e-10)
+
+        # Kumulatív t a csúcsokhoz
+        cum = [0.0]
+        for sl in seg_lens:
+            cum.append(cum[-1] + sl / total)
+
+        t_params = [0.0]   # v0
+        for seg_idx in range(len(verts) - 1):
+            t0, t1 = cum[seg_idx], cum[seg_idx + 1]
+            sl = seg_lens[seg_idx]
+            n_seg = max(2, PointPairManager.arc_length_to_sample_count(sl))
+            # Közbülső pontok (j=1..n_seg-2) + végpont (j=n_seg-1)
+            for j in range(1, n_seg):
+                u = j / (n_seg - 1)
+                t_params.append(t0 + u * (t1 - t0))
+
+        return t_params
+
+    @staticmethod
+    def _interp_line(verts: list, t: float) -> tuple:
+        """
+        Ívhossz-alapú lineáris interpoláció a vonalon t ∈ [0,1] paraméternél.
+        """
+        import math
+        if len(verts) < 2:
+            return verts[0] if verts else (0.5, 0.5)
+        t = max(0.0, min(1.0, t))
+        if t <= 0.0:
+            return verts[0]
+        if t >= 1.0:
+            return verts[-1]
+
+        seg_lens = [
+            math.hypot(verts[i+1][0] - verts[i][0], verts[i+1][1] - verts[i][1])
+            for i in range(len(verts) - 1)
+        ]
+        total = max(sum(seg_lens), 1e-10)
+        target = t * total
+
+        cum = 0.0
+        for i, sl in enumerate(seg_lens):
+            if cum + sl >= target - 1e-10 or i == len(seg_lens) - 1:
+                local_t = (target - cum) / max(sl, 1e-10)
+                local_t = max(0.0, min(1.0, local_t))
+                v0, v1 = verts[i], verts[i + 1]
+                return (v0[0] + local_t * (v1[0] - v0[0]),
+                        v0[1] + local_t * (v1[1] - v0[1]))
+            cum += sl
+        return verts[-1]
+
+    def _update_canvas_lines(self):
+        """Mindkét canvasnak elküldi a frissített vonal-objektum listát."""
+        self.src_canvas.set_persistent_lines(self._line_objects)
+        self.tgt_canvas.set_persistent_lines(self._line_objects)
 
     def _on_pairs_changed(self):
         self._update_status()
@@ -1499,8 +1778,104 @@ class MainWindow(QMainWindow):
             self.tgt_canvas.load_image(path)
             self._warp_load_images()
 
-    def _export_gif(self):        pass  # TODO
-    def _export_mp4(self):        pass  # TODO
-    def _export_frames(self):     pass  # TODO
-    def _show_shortcuts(self):    pass  # TODO
-    def _show_about(self):        pass  # TODO
+    def _export_mp4(self):
+        """MP4 / WebM export dialógus megnyitása."""
+        if not self._src_path or not self._tgt_path:
+            self.statusBar().showMessage(
+                "⚠ Exportáláshoz előbb töltsd be a képeket!")
+            return
+
+        if self._warp._src is None:
+            self.statusBar().showMessage(
+                "⚠ A Warp engine nem inicializált – töltsd be a képeket!")
+            return
+
+        from gui.export_dialog import ExportDialog
+        src_shape = self._warp._src.shape   # (H, W, C)
+        dlg = ExportDialog(self._warp, src_shape, parent=self)
+        dlg.exec()
+
+    def _export_gif(self):
+        """GIF export – egyelőre MP4 dialógusra irányít."""
+        self.statusBar().showMessage(
+            "ℹ GIF export jelenleg nem elérhető – használd az MP4 exportot, "
+            "majd konvertálj (pl. ffmpeg -i morph.mp4 morph.gif)."
+        )
+        self._export_mp4()
+
+    def _export_frames(self):
+        """PNG képkocka-sorozat exportálása."""
+        if not self._src_path or not self._tgt_path or self._warp._src is None:
+            self.statusBar().showMessage("⚠ Exportáláshoz töltsd be a képeket!")
+            return
+
+        import os, cv2
+        from PySide6.QtWidgets import QInputDialog, QFileDialog
+
+        out_dir = QFileDialog.getExistingDirectory(
+            self, "Képkocka-sorozat mentési mappája", ""
+        )
+        if not out_dir:
+            return
+
+        n, ok = QInputDialog.getInt(
+            self, "Képkockák száma", "Hány kocka (5–500):", 60, 5, 500)
+        if not ok:
+            return
+
+        self.statusBar().showMessage(f"⏳ {n} képkocka renderelése…")
+        from core.export_engine import ExportEngine, ExportSettings
+        eng = ExportEngine(self._warp)
+        settings = ExportSettings(n_frames=n, direction="forward")
+        frames = eng._render_frames(settings, None)
+
+        for i, frame in enumerate(frames):
+            bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+            path = os.path.join(out_dir, f"frame_{i:04d}.png")
+            cv2.imwrite(path, bgr)
+
+        self.statusBar().showMessage(
+            f"✔ {len(frames)} PNG képkocka mentve ide: {out_dir}"
+        )
+
+    def _show_shortcuts(self):
+        from PySide6.QtWidgets import QMessageBox
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Gyorsbillentyűk")
+        msg.setStyleSheet("QLabel { color: #ccd; } QMessageBox { background: #0d1117; }")
+        msg.setText(
+            "<b style='color:#00ccff'>MorphStudio – Gyorsbillentyűk</b><br><br>"
+            "<table cellspacing='6'>"
+            "<tr><td><b>Ctrl+W</b></td><td>Varázsló – képek betöltése</td></tr>"
+            "<tr><td><b>Ctrl+A</b></td><td>Igazítás alkalmazása</td></tr>"
+            "<tr><td><b>Ctrl+Z</b></td><td>Visszavonás</td></tr>"
+            "<tr><td><b>Ctrl+Y</b></td><td>Újra</td></tr>"
+            "<tr><td><b>Ctrl++</b></td><td>Zoom be</td></tr>"
+            "<tr><td><b>Ctrl+-</b></td><td>Zoom ki</td></tr>"
+            "<tr><td><b>Ctrl+0</b></td><td>Illesztés ablakba</td></tr>"
+            "<tr><td><b>Enter</b></td><td>Vonal / görbe lezárása</td></tr>"
+            "<tr><td><b>Escape</b></td><td>Rajzolás törlése</td></tr>"
+            "<tr><td><b>Delete</b></td><td>Kijelölt pontok törlése</td></tr>"
+            "<tr><td><b>Jobb klikk</b></td><td>Kontextus-menü (pont / rajzolás)</td></tr>"
+            "<tr><td><b>Görgetés</b></td><td>Zoom (egér pozíciója körül)</td></tr>"
+            "<tr><td><b>Középső gomb</b></td><td>Képpásztázás</td></tr>"
+            "</table>"
+        )
+        msg.exec()
+
+    def _show_about(self):
+        from PySide6.QtWidgets import QMessageBox
+        msg = QMessageBox(self)
+        msg.setWindowTitle("MorphStudio – Névjegy")
+        msg.setStyleSheet("QLabel { color: #ccd; } QMessageBox { background: #0d1117; }")
+        msg.setText(
+            "<b style='color:#00ccff; font-size:16px'>MorphStudio  v0.2</b><br><br>"
+            "Pontpár-alapú képmorfoló és animáció-export eszköz.<br><br>"
+            "<b>Motor:</b>  Thin-Plate Spline (TPS) RBF warping<br>"
+            "<b>Igazítás:</b>  RANSAC Similarity Transform<br>"
+            "<b>Auto-match:</b>  SIFT · ORB · LightGlue · LoFTR<br>"
+            "<b>Export:</b>  MP4 (H.264/H.265) · WebM (VP9) · PNG sorozat<br><br>"
+            "<span style='color:#557788; font-size:10px'>"
+            "Fejlesztő: Sanyi  ·  2025-2026</span>"
+        )
+        msg.exec()
